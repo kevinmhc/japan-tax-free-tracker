@@ -23,6 +23,7 @@
       <p class="hero-sub">免稅退稅紀錄</p>
     </header>
 
+    <div id="view-purchases" class="view" data-view="purchases">
     <aside class="banner" role="note">
       Do the customs kiosk or Visit Japan Web check <strong>before</strong> you drop your bags.
       <span class="banner-zh">托運行李前，先在海關機或 Visit Japan Web 完成核對。</span>
@@ -59,12 +60,51 @@
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </section>
 
+    </div>
+
+    <div id="view-operators" class="view" data-view="operators" hidden>
+      <section class="panel">
+        <p class="op-disclaimer">
+          手續費好多時由店舖定，下表唔係政府規定。來源無寫嘅項目會標「未確認」。第三方數字一律當未確認。
+          <span class="op-disclaimer-en">Fees are often set per shop, not by the government. Items a source does not state are marked 未確認 (Unconfirmed). Third-party figures stay unconfirmed.</span>
+        </p>
+        <p class="op-researched" id="op-researched"></p>
+        <label class="op-search">
+          <span class="visually-hidden">搜尋退稅公司 Search operators</span>
+          <input type="search" id="op-search" placeholder="搜尋公司、店舖、現金、CVV…" autocomplete="off" enterkeyhint="search">
+        </label>
+        <div class="op-filters" role="group" aria-label="篩選 Filter">
+          <button type="button" class="btn-chip op-filter is-on" data-filter="all" aria-pressed="true">全部 All</button>
+          <button type="button" class="btn-chip op-filter" data-filter="cash-yes" aria-pressed="false">可退現金 Cash</button>
+          <button type="button" class="btn-chip op-filter" data-filter="account-yes" aria-pressed="false">要開戶 Account</button>
+          <button type="button" class="btn-chip op-filter" data-filter="network" aria-pressed="false">機場現金網絡 Networks</button>
+        </div>
+      </section>
+      <p class="empty" id="op-empty" hidden>搵唔到符合嘅公司。No matching operators.</p>
+      <ul class="operator-list" id="operator-list"></ul>
+    </div>
+
     <footer class="footer">
       <p>Data stays on this device only. Do not enter passport, card, or bank numbers.</p>
       <p>資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
       <p class="footer-note">Customs check: within 90 days, counted from the day after purchase. Minimum ¥5,000 before tax, per shop, per day. Since 1 Nov 2026 you pay the tax-inclusive price and claim the refund after customs confirms export.</p>
     </footer>
   </div>
+
+  <nav class="tab-bar" role="tablist" aria-label="主要分頁">
+    <button type="button" class="tab-btn" role="tab" id="tab-purchases" aria-controls="view-purchases" aria-selected="true" data-tab="purchases">
+      <span class="tab-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M7 7h10v13H7V7zm2 0V5.5A3 3 0 0 1 12 2.5 3 3 0 0 1 15 5.5V7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11h10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+      </span>
+      <span class="tab-label">購物紀錄<span class="tab-label-en">Purchases</span></span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-operators" aria-controls="view-operators" aria-selected="false" data-tab="operators">
+      <span class="tab-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/><rect x="4" y="14" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/></svg>
+      </span>
+      <span class="tab-label">退稅公司<span class="tab-label-en">Operators</span></span>
+    </button>
+  </nav>
 
   <div class="sheet-root" id="sheet-root" hidden>
     <div class="sheet-backdrop" id="sheet-backdrop"></div>
@@ -172,6 +212,7 @@
     </div>
   </div>
 
+  <script src="operators-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

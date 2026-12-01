@@ -1,6 +1,7 @@
 /* Japan Tax-Free Tracker
  * Static page. Data stays in this browser's localStorage only.
- * No network requests. Do not enter passport, card, or bank numbers.
+ * No network requests from the app. Operator source links are opened by you.
+ * Do not enter passport, card, or bank numbers.
  */
 (function (global) {
   "use strict";
@@ -375,7 +376,10 @@
     store: emptyStore(),
     editingId: null,
     taxAutoRate: null,
-    pendingImport: null
+    pendingImport: null,
+    tab: "purchases",
+    opQuery: "",
+    opFilter: "all"
   };
 
   var el = {};
@@ -427,6 +431,14 @@
     el.btnImportCancel = $("btn-import-cancel");
     el.btnImportMerge = $("btn-import-merge");
     el.btnImportReplace = $("btn-import-replace");
+    el.viewPurchases = $("view-purchases");
+    el.viewOperators = $("view-operators");
+    el.tabPurchases = $("tab-purchases");
+    el.tabOperators = $("tab-operators");
+    el.opSearch = $("op-search");
+    el.opList = $("operator-list");
+    el.opEmpty = $("op-empty");
+    el.opResearched = $("op-researched");
   }
 
   function fillSelects() {
@@ -469,6 +481,137 @@
       escapeHtml(value) +
       "</span></div>"
     );
+  }
+
+
+  function operatorsApi() {
+    return global.TaxFreeOperators || {};
+  }
+
+  function sourceLabel(type) {
+    var src = operatorsApi().SRC || {};
+    var row = src[type] || src.operator || { zh: "業者", en: "Operator" };
+    return row.zh + " · " + row.en;
+  }
+
+  function sourceChip(field) {
+    if (!field) return "";
+    var type = field.sourceType || "operator";
+    var unconfirmed = field.confirmed === false || type === "thirdParty" || field.thirdPartyNote;
+    var cls = "source-chip" + (unconfirmed ? " is-unconfirmed" : "");
+    var label = sourceLabel(type);
+    if (field.thirdPartyNote && type !== "thirdParty") {
+      label += "；含第三方未確認";
+    }
+    return '<span class="' + cls + '">' + escapeHtml(label) + "</span>";
+  }
+
+  function renderFieldValue(field) {
+    if (!field) {
+      return '<div class="op-row-value">未確認<span class="en">Unconfirmed</span></div>';
+    }
+    return (
+      '<div class="op-row-value">' +
+      escapeHtml(field.zh || "未確認") +
+      (field.en ? '<span class="en">' + escapeHtml(field.en) + "</span>" : "") +
+      sourceChip(field) +
+      "</div>"
+    );
+  }
+
+  function renderOpRow(labelZh, labelEn, field) {
+    return (
+      '<div class="op-row">' +
+      '<div class="op-row-label">' + escapeHtml(labelZh) +
+      "<small>" + escapeHtml(labelEn) + "</small></div>" +
+      renderFieldValue(field) +
+      "</div>"
+    );
+  }
+
+  function matchesOpFilter(op, filter) {
+    if (!filter || filter === "all") return true;
+    if (filter === "network") return op.kind === "network";
+    if (filter === "cash-yes") return op.cash && op.cash.value === "yes";
+    if (filter === "account-yes") {
+      return op.account && (op.account.value === "yes" || op.account.value === "email");
+    }
+    return true;
+  }
+
+  function visibleOperators() {
+    var api = operatorsApi();
+    var list = api.OPERATORS_COMPARISON || [];
+    var filtered = typeof api.filterOperators === "function"
+      ? api.filterOperators(list, state.opQuery)
+      : list.slice();
+    return filtered.filter(function (op) {
+      return matchesOpFilter(op, state.opFilter);
+    });
+  }
+
+  function renderOperatorCard(op) {
+    var kindZh = op.kind === "network" ? "機場現金網絡" : "退稅業者";
+    var kindEn = op.kind === "network" ? "Airport cash network" : "Refund operator";
+    var links = (op.sources || []).map(function (s) {
+      return (
+        '<a href="' + escapeHtml(s.url) + '" target="_blank" rel="noopener noreferrer">' +
+        escapeHtml(s.label) + "</a>"
+      );
+    }).join("");
+    return (
+      '<li class="operator-card" data-id="' + escapeHtml(op.id) + '">' +
+      '<div class="operator-card-head">' +
+      '<p class="operator-kicker">' + escapeHtml(kindZh) + " · " + escapeHtml(kindEn) + "</p>" +
+      "<h3>" + escapeHtml(op.nameZh || op.name) + "</h3>" +
+      (op.company ? '<p class="operator-company">' + escapeHtml(op.company) + "</p>" : "") +
+      "</div>" +
+      renderOpRow("使唔使開戶", "Account", op.account) +
+      renderOpRow("可唔可以退現金", "Cash", op.cash) +
+      renderOpRow("手續費", "Fee", op.feeGeneral) +
+      renderOpRow("信用卡手續費", "Card fee", op.feeCard) +
+      renderOpRow("現金手續費", "Cash fee", op.feeCash) +
+      renderOpRow("需唔需要 CVV", "CVV", op.cvv) +
+      renderOpRow("其他退款方式", "Methods", op.methods) +
+      renderOpRow("登記期限", "Deadline", op.deadline) +
+      renderOpRow("已知店舖", "Known stores", op.stores) +
+      '<div class="op-row"><div class="op-row-label">來源連結<small>Sources</small></div>' +
+      '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div>" +
+      "</li>"
+    );
+  }
+
+  function renderOperators() {
+    var api = operatorsApi();
+    if (el.opResearched) {
+      el.opResearched.textContent =
+        "資料查核日期 Last researched：" +
+        (api.RESEARCHED_ON_LABEL_ZH || "") +
+        " / " +
+        (api.RESEARCHED_ON_LABEL_EN || "");
+    }
+    if (!el.opList) return;
+    var list = visibleOperators();
+    el.opList.innerHTML = list.map(renderOperatorCard).join("");
+    if (el.opEmpty) el.opEmpty.hidden = list.length > 0;
+  }
+
+  function setTab(name, fromHash) {
+    var tab = name === "operators" ? "operators" : "purchases";
+    state.tab = tab;
+    var onOps = tab === "operators";
+    if (el.viewPurchases) el.viewPurchases.hidden = onOps;
+    if (el.viewOperators) el.viewOperators.hidden = !onOps;
+    if (el.tabPurchases) el.tabPurchases.setAttribute("aria-selected", onOps ? "false" : "true");
+    if (el.tabOperators) el.tabOperators.setAttribute("aria-selected", onOps ? "true" : "false");
+    if (onOps) renderOperators();
+    if (!fromHash) {
+      var next = "#" + tab;
+      if (location.hash !== next) {
+        if (global.history && history.replaceState) history.replaceState(null, "", next);
+        else location.hash = tab;
+      }
+    }
   }
 
   function escapeHtml(s) {
@@ -997,7 +1140,37 @@
     });
     document.addEventListener("keydown", onKeydown);
 
+    if (el.tabPurchases) {
+      el.tabPurchases.addEventListener("click", function () { setTab("purchases"); });
+    }
+    if (el.tabOperators) {
+      el.tabOperators.addEventListener("click", function () { setTab("operators"); });
+    }
+    if (el.opSearch) {
+      el.opSearch.addEventListener("input", function () {
+        state.opQuery = el.opSearch.value;
+        renderOperators();
+      });
+    }
+    document.querySelectorAll(".op-filter").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.opFilter = btn.getAttribute("data-filter") || "all";
+        document.querySelectorAll(".op-filter").forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle("is-on", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        renderOperators();
+      });
+    });
+    global.addEventListener("hashchange", function () {
+      var h = (location.hash || "").replace(/^#/, "");
+      if (h === "operators" || h === "purchases") setTab(h, true);
+    });
+
     render();
+    var initialTab = (location.hash || "").replace(/^#/, "");
+    setTab(initialTab === "operators" ? "operators" : "purchases", true);
   }
 
   if (document.readyState === "loading") {

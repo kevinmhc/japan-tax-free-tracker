@@ -2,7 +2,7 @@
 
 A private, mobile-friendly page for logging Japan tourist tax-free purchases under the refund system that started on 1 November 2026.
 
-Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step and no network calls.
+Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
 ## Privacy
 
@@ -22,5 +22,7 @@ The upcoming-deadlines list is sorted by the nearest date and highlights items t
 ## Reminder
 
 Do the customs kiosk or Visit Japan Web check **before** you drop your bags. The check must happen within 90 days, counted from the day after purchase. The minimum is ¥5,000 before tax, per shop, per day.
+
+The **Operators** tab compares refund companies (account, airport cash, fees, CVV, methods, deadlines and source links). Figures a source does not state are marked 未確認 (Unconfirmed). Fees are often set per shop. The comparison was last researched on 1 December 2026 (Asia/Tokyo).
 
 Operator fees and payout timing are set by each shop’s refund company, not by a government rule — check the receipt or the operator’s page.
