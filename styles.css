@@ -129,7 +129,7 @@ button { cursor: pointer; }
 /* ---------- Glass surfaces ---------- */
 
 .glass, .panel, .glass-card, .purchase-card, .operator-card, .stat-card,
-.compare-card, .group-card, .deadline-list li, .checklist-item, .estimate-box,
+.compare-card, .deadline-list li, .checklist-item, .estimate-box,
 .operator-info, .sheet, .modal, .scan-sheet {
   background: var(--glass);
   border: 1px solid var(--glass-border);
@@ -138,7 +138,7 @@ button { cursor: pointer; }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .glass, .panel, .glass-card, .purchase-card, .operator-card, .stat-card,
-  .compare-card, .group-card, .deadline-list li, .checklist-item, .estimate-box,
+  .compare-card, .deadline-list li, .checklist-item, .estimate-box,
   .operator-info, .sheet, .modal, .scan-sheet, .tab-bar {
     -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
     backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
@@ -147,14 +147,14 @@ button { cursor: pointer; }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .panel, .glass-card, .purchase-card, .operator-card, .stat-card,
-  .compare-card, .group-card, .sheet, .modal, .scan-sheet {
+  .compare-card, .sheet, .modal, .scan-sheet {
     background: var(--glass-strong);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .panel, .glass-card, .purchase-card, .operator-card, .stat-card,
-  .compare-card, .group-card, .sheet, .modal, .scan-sheet, .tab-bar {
+  .compare-card, .sheet, .modal, .scan-sheet, .tab-bar {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: var(--glass-strong);
@@ -411,11 +411,16 @@ button { cursor: pointer; }
 
 /* ---------- Grouping & purchase cards ---------- */
 
-.group-toggle {
+.list-toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 14px;
+}
+
+.group-toggle {
+  flex: 1;
+  min-width: 0;
 }
 
 .group-label {
@@ -424,12 +429,33 @@ button { cursor: pointer; }
   font-weight: 600;
 }
 
+.btn-add {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 980px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(0, 122, 255, 0.28);
+}
+
 .segmented {
   display: flex;
   background: var(--fill);
   border-radius: 980px;
   padding: 3px;
   border: 1px solid var(--separator);
+}
+
+.segmented-compact .segment span {
+  padding: 6px 4px;
+  font-size: 12px;
 }
 
 .segment {
@@ -459,28 +485,48 @@ button { cursor: pointer; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-.group-card {
-  border-radius: var(--radius);
-  padding: 12px;
+.purchase-group {
+  margin: 0 0 18px;
 }
 
 .group-head {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
-  align-items: baseline;
+  margin: 0 2px 8px;
+  align-items: flex-start;
 }
 
-.group-head h3 {
+.group-head-main { min-width: 0; flex: 1; }
+
+.group-head h3,
+.section-label {
   margin: 0;
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--secondary);
+}
+
+.section-label {
+  margin: 0 2px 10px;
 }
 
 .group-meta {
+  margin: 2px 0 0;
   font-size: 12px;
-  color: var(--secondary);
-  text-align: right;
+  color: var(--tertiary);
+  text-align: left;
+  line-height: 1.35;
+}
+
+.group-info {
+  flex: none;
+  margin: 0;
+}
+
+.group-info summary {
+  min-height: 24px;
 }
 
 .group-cards {
@@ -491,7 +537,7 @@ button { cursor: pointer; }
 
 .purchase-card {
   border-radius: var(--radius);
-  padding: 14px;
+  padding: 12px 14px 8px;
 }
 
 .purchase-card-top {
@@ -503,18 +549,38 @@ button { cursor: pointer; }
 
 .purchase-card h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: -0.01em;
+  font-weight: 650;
+}
+
+.purchase-amount {
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .purchase-meta, .purchase-line {
-  margin: 4px 0 0;
-  font-size: 13px;
+  margin: 2px 0 0;
+  font-size: 12px;
   color: var(--secondary);
+  line-height: 1.4;
+}
+
+.purchase-line-quiet {
+  color: var(--tertiary);
+}
+
+.purchase-qr {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .estimate-line {
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 14px;
   font-weight: 600;
 }
@@ -556,14 +622,26 @@ button { cursor: pointer; }
 
 .purchase-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 10px;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 6px;
+  padding-top: 2px;
 }
 
 .purchase-actions button {
-  flex: 1;
-  min-height: 40px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 8px;
 }
+
+.purchase-actions [data-action="edit"] { color: var(--accent); }
+.purchase-actions [data-action="delete"] { color: var(--danger); }
 
 .empty {
   margin: 8px 0 0;
@@ -763,7 +841,10 @@ input[type="search"], input[type="url"], textarea {
 
 /* ---------- Checklist ---------- */
 
-.checklist-setup { border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
+.checklist-setup { margin-bottom: 14px; }
+.checklist-setup + .airport-note { margin: -6px 4px 14px; }
+.ops-toolbar { margin: 0 0 14px; }
+.ops-toolbar .op-disclaimer { font-size: 12px; color: var(--secondary); }
 
 .checklist-item label {
   display: flex;
@@ -789,12 +870,13 @@ input[type="search"], input[type="url"], textarea {
 /* ---------- Footer & tabs ---------- */
 
 .footer {
-  padding: 8px 6px 16px;
-  font-size: 12px;
-  color: var(--secondary);
+  padding: 4px 4px 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--tertiary);
 }
 
-.footer p { margin: 0 0 6px; }
+.footer p { margin: 0 0 4px; }
 
 .tab-bar {
   position: fixed;
@@ -1056,8 +1138,12 @@ button:focus-visible, .tab-btn:focus-visible, .btn-chip:focus-visible {
   color: var(--accent);
   background: var(--fill-strong);
 }
-.settings-card { border-radius: var(--radius); padding: 4px 0 12px; margin-bottom: 0; }
-.settings-privacy { margin: 0 8px 16px; }
+.settings-card { border-radius: var(--radius); padding: 4px 0 12px; margin: 0 0 20px; }
+.settings-privacy { margin: 16px 4px 8px; }
+#view-settings .tool-row { margin-bottom: 4px; }
+#view-settings .section-head { margin-bottom: 8px; }
+#view-settings .section-head .section-label { margin: 0; }
+.gear-icon { display: block; }
 .page { padding-top: 52px; }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {

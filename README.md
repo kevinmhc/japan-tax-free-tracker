@@ -4,13 +4,17 @@ A private, mobile-friendly page for logging Japan tourist tax-free purchases und
 
 Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. Receipt QR photos and the camera feed are processed on this device only and are never uploaded. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
-Assets are cache-busted with `?v=4`. After an update, do a refresh if a tab or style looks stale.
+Assets are cache-busted with `?v=5`. After an update, do a refresh if a tab or style looks stale.
 
 ## Privacy
 
 All data stays in this browser’s `localStorage` on your device. Nothing is uploaded. **Do not enter passport, card, or bank numbers.** The published page is an empty tool with no personal data.
 
 Use **Export JSON** before you clear the browser, switch devices, or wipe the site data, then **Import JSON** on the new device. You can merge with existing records or replace them. A v1 backup still imports; new fields (trip, refund method, fee %, scanned URL) get safe defaults.
+
+## Add to Home Screen
+
+On iPhone Safari, use **Share → Add to Home Screen**. The app has a standalone icon and name (**Tax-Free** / 免稅退稅). Icons and `manifest.webmanifest` use relative paths so this works under GitHub Pages at `/japan-tax-free-tracker/` as well as when you open the folder locally.
 
 ## Language and settings
 
@@ -27,7 +31,7 @@ In Chinese, departure wording uses **離境** (離境清單, 離境日期, 離�
 - Refund method (card / cash / other), an optional manual fee %, estimated net refund, status and notes
 - A scanned receipt QR URL, when you scan one
 
-Purchases can be grouped by date, operator or trip. Each group shows a count, total tax and an estimated net.
+Purchases can be grouped by date, operator or trip. Groups are plain section headers (count, total tax and an estimated net); each purchase is a single card. The list toolbar sits on the page background, not inside an extra panel.
 
 ## Receipt QR
 

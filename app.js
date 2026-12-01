@@ -903,15 +903,16 @@
       }
       var title = g.title || t("group.noTrip");
       return (
-        '<section class="group-card">' +
-        '<div class="group-head"><h3>' + escapeHtml(title) + "</h3>" +
-        '<div class="group-meta">' + escapeHtml(t("group.meta", { count: String(g.count), tax: formatYen(g.tax) })) +
-        '<br><span class="est-badge">' + escapeHtml(t("group.net", { net: netLabel })) + "</span>" +
+        '<section class="purchase-group">' +
+        '<header class="group-head">' +
+        '<div class="group-head-main"><h3>' + escapeHtml(title) + "</h3>" +
+        '<p class="group-meta">' + escapeHtml(t("group.meta", { count: String(g.count), tax: formatYen(g.tax) })) +
+        " · " + escapeHtml(t("group.net", { net: netLabel })) + "</p></div>" +
         (groupNotes.length
-          ? '<details class="est-details"><summary>' + escapeHtml(t("est.details")) + "</summary><p>" +
+          ? '<details class="est-details group-info"><summary>' + escapeHtml(t("est.details")) + "</summary><p>" +
             escapeHtml(groupNotes.join(" · ")) + "</p></details>"
           : "") +
-        "</div></div>" +
+        "</header>" +
         '<div class="group-cards">' + g.purchases.map(purchaseCardHtml).join("") +
         "</div></section>"
       );
@@ -937,20 +938,20 @@
       "<div><h3>" + escapeHtml(p.shop) + "</h3>" +
       '<p class="purchase-meta">' + escapeHtml(formatDisplayDate(p.date)) +
       (p.trip ? " · " + escapeHtml(p.trip) : "") + "</p></div>" +
-      "<div>" + escapeHtml(formatYen(p.amount)) + "</div></div>" +
+      '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div></div>" +
       '<p class="purchase-line">' + escapeHtml(operatorDisplay(p)) + " · " +
       escapeHtml(statusLabel(p.status)) + " · " + escapeHtml(methodLabel(p.refundMethod)) + "</p>" +
-      (cashLine ? '<p class="purchase-line">' + escapeHtml(cashLine) + "</p>" : "") +
+      (cashLine ? '<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>" : "") +
       '<p class="purchase-line">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) +
       " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) })) +
       (p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
       '<div class="estimate-line"><span class="est-badge">' + escapeHtml(net) + "</span>" +
       estimateDetailsHtml(est) + "</div>" +
-      (p.scannedUrl ? '<p class="purchase-line">QR：' + escapeHtml(p.scannedUrl) + "</p>" : "") +
+      (p.scannedUrl ? '<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>" : "") +
       (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
       '<div class="purchase-actions">' +
-      '<button type="button" class="btn-secondary" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
-      '<button type="button" class="btn-danger-ghost" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
+      '<button type="button" class="btn-text" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
+      '<button type="button" class="btn-text" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
       "</div></article>"
     );
   }
