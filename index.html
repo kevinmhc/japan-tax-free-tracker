@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,11 +9,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Tax-Free">
+  <meta name="apple-mobile-web-app-title" content="免稅退稅">
   <meta name="description" content="Private, on-device tracker for Japan tax-free purchase refunds. Data stays in this browser only.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007AFF'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='-apple-system,system-ui,sans-serif' fill='white'%3E¥%3C/text%3E%3C/svg%3E">
-  <title>Japan Tax-Free Tracker</title>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <title>免稅退稅紀錄</title>
+  <link rel="stylesheet" href="styles.css?v=4">
   <style>
     /* Fallback tab bar if a stale stylesheet is ever used with this HTML. */
     .tab-bar {
@@ -47,30 +47,29 @@
     }
     .tab-btn[aria-selected="true"] { color: #007AFF; background: rgba(255,255,255,0.55); }
     .page { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
-  <div class="page">
-    <header class="hero">
-      <p class="eyebrow">Japan · 日本</p>
-      <h1>Tax-Free Tracker</h1>
-      <p class="hero-sub">免稅退稅紀錄</p>
-    </header>
+  <button type="button" class="settings-btn" id="btn-settings" data-i18n-aria="app.settings" aria-label="設定">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7z" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M19.4 13.5a7.7 7.7 0 0 0 .1-3l1.7-1.3-1.5-2.6-2 .6a7.6 7.6 0 0 0-2.6-1.5l-.3-2.1h-3l-.3 2.1a7.6 7.6 0 0 0-2.6 1.5l-2-.6L2.8 9.2 4.5 10.5a7.7 7.7 0 0 0 .1 3L2.8 14.8l1.5 2.6 2-.6a7.6 7.6 0 0 0 2.6 1.5l.3 2.1h3l.3-2.1a7.6 7.6 0 0 0 2.6-1.5l2 .6 1.5-2.6-1.7-1.3z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </svg>
+  </button>
 
+  <div class="page">
     <div id="view-purchases" class="view" data-view="purchases">
-      <aside class="banner" role="note">
-        Do the customs kiosk or Visit Japan Web check <strong>before</strong> you drop your bags.
-        <span class="banner-zh">托運行李前，先在海關機或 Visit Japan Web 完成核對。</span>
-      </aside>
+      <aside class="banner" role="note" data-i18n="banner">托運行李前，先在海關機或 Visit Japan Web 完成核對。</aside>
 
       <section class="panel" id="deadlines-section" hidden>
-        <h2>Upcoming deadlines <span class="hint">即將到期</span></h2>
+        <h2 data-i18n="deadlines.title">即將到期</h2>
         <ul class="deadline-list" id="deadline-list"></ul>
       </section>
 
       <section class="panel" id="totals-section">
-        <h2>Totals <span class="hint">合計</span></h2>
+        <h2 data-i18n="totals.title">合計</h2>
         <div class="totals-grid" id="totals-grid"></div>
         <div class="compare-card" id="compare-card"></div>
         <div class="status-counts" id="status-counts"></div>
@@ -79,44 +78,34 @@
 
       <section class="panel panel-list">
         <div class="section-head">
-          <h2>Purchases <span class="hint">購物紀錄</span></h2>
-          <button type="button" class="btn-primary" id="btn-add">Add purchase</button>
+          <h2 data-i18n="purchases.title">購物紀錄</h2>
+          <button type="button" class="btn-primary" id="btn-add" data-i18n="purchases.add">新增紀錄</button>
         </div>
-        <div class="group-toggle" role="group" aria-label="Group by 分組">
-          <span class="group-label">分組 Group</span>
+        <div class="group-toggle" role="group" data-i18n-aria="purchases.groupAria" aria-label="分組">
+          <span class="group-label" data-i18n="purchases.group">分組</span>
           <div class="segmented" id="group-by">
-            <label class="segment"><input type="radio" name="group-by" value="date" checked><span>日期 Date</span></label>
-            <label class="segment"><input type="radio" name="group-by" value="operator"><span>業者 Operator</span></label>
-            <label class="segment"><input type="radio" name="group-by" value="trip"><span>行程 Trip</span></label>
+            <label class="segment"><input type="radio" name="group-by" value="date" checked><span data-i18n="purchases.groupDate">日期</span></label>
+            <label class="segment"><input type="radio" name="group-by" value="operator"><span data-i18n="purchases.groupOperator">業者</span></label>
+            <label class="segment"><input type="radio" name="group-by" value="trip"><span data-i18n="purchases.groupTrip">行程</span></label>
           </div>
         </div>
-        <p class="empty" id="empty-state">No purchases yet. Add a tax-free purchase to start tracking deadlines and refunds.</p>
+        <p class="empty" id="empty-state" data-i18n="purchases.empty">未有購物紀錄。加入一筆免稅購物，就可以開始追蹤期限同退稅。</p>
         <div class="purchase-groups" id="purchase-list"></div>
-      </section>
-
-      <section class="panel panel-tools">
-        <h2>Backup <span class="hint">備份</span></h2>
-        <div class="tool-row">
-          <button type="button" class="btn-secondary" id="btn-export">Export JSON</button>
-          <button type="button" class="btn-secondary" id="btn-import">Import JSON</button>
-          <button type="button" class="btn-danger-ghost" id="btn-clear">Clear all</button>
-        </div>
-        <input type="file" id="import-file" accept="application/json,.json" hidden>
       </section>
     </div>
 
     <div id="view-checklist" class="view" data-view="checklist" hidden>
       <section class="panel">
-        <h2>Departure checklist <span class="hint">出發清單</span></h2>
+        <h2 data-i18n="checklist.title">離境清單</h2>
         <div class="glass-card checklist-setup">
           <label class="field">
-            <span class="field-label">Departure date <span class="hint">出發日期</span></span>
+            <span class="field-label" data-i18n="checklist.date">離境日期</span>
             <input type="date" id="field-departure" name="departureDate">
           </label>
           <label class="field">
-            <span class="field-label">Departure airport <span class="hint">出發機場</span></span>
+            <span class="field-label" data-i18n="checklist.airport">離境機場</span>
             <select id="field-airport" name="airport">
-              <option value="">Select…</option>
+              <option value="">請選擇…</option>
             </select>
           </label>
           <p class="airport-note" id="airport-note" hidden></p>
@@ -127,57 +116,87 @@
 
     <div id="view-operators" class="view" data-view="operators" hidden>
       <section class="panel">
-        <p class="op-disclaimer">
-          手續費好多時由店舖定，下表唔係政府規定。來源無寫嘅項目會標「未確認」。第三方數字一律當未確認。
-          <span class="op-disclaimer-en">Fees are often set per shop, not by the government. Items a source does not state are marked 未確認 (Unconfirmed). Third-party figures stay unconfirmed.</span>
-        </p>
+        <p class="op-disclaimer" data-i18n="operators.disclaimer">手續費好多時由店舖定，下表唔係政府規定。來源無寫嘅項目會標「未確認」。第三方數字一律當未確認。</p>
         <p class="op-researched" id="op-researched"></p>
         <label class="op-jump-label field">
-          <span class="field-label">揀一間公司 <span class="hint">Jump to operator</span></span>
+          <span class="field-label" data-i18n="operators.jump">揀一間公司</span>
           <select id="op-jump" class="glass-select">
-            <option value="">全部 All</option>
+            <option value="">全部</option>
           </select>
         </label>
         <label class="op-search">
-          <span class="visually-hidden">搜尋退稅公司 Search operators</span>
-          <input type="search" id="op-search" placeholder="搜尋公司、店舖、現金、CVV…" autocomplete="off" enterkeyhint="search">
+          <span class="visually-hidden" data-i18n="operators.searchAria">搜尋退稅公司</span>
+          <input type="search" id="op-search" data-i18n-placeholder="operators.searchPh" placeholder="搜尋公司、店舖、現金、CVV…" autocomplete="off" enterkeyhint="search">
         </label>
-        <div class="op-filters" role="group" aria-label="篩選 Filter">
-          <button type="button" class="btn-chip op-filter is-on" data-filter="all" aria-pressed="true">全部 All</button>
-          <button type="button" class="btn-chip op-filter" data-filter="cash-yes" aria-pressed="false">可退現金 Cash</button>
-          <button type="button" class="btn-chip op-filter" data-filter="account-yes" aria-pressed="false">要開戶 Account</button>
-          <button type="button" class="btn-chip op-filter" data-filter="network" aria-pressed="false">機場現金網絡 Networks</button>
+        <div class="op-filters" role="group" data-i18n-aria="operators.filterAria" aria-label="篩選">
+          <button type="button" class="btn-chip op-filter is-on" data-filter="all" aria-pressed="true" data-i18n="operators.filterAll">全部</button>
+          <button type="button" class="btn-chip op-filter" data-filter="cash-yes" aria-pressed="false" data-i18n="operators.filterCash">現金</button>
+          <button type="button" class="btn-chip op-filter" data-filter="account-yes" aria-pressed="false" data-i18n="operators.filterAccount">要開戶</button>
+          <button type="button" class="btn-chip op-filter" data-filter="network" aria-pressed="false" data-i18n="operators.filterNetwork">機場現金網絡</button>
         </div>
       </section>
-      <p class="empty" id="op-empty" hidden>搵唔到符合嘅公司。No matching operators.</p>
+      <p class="empty" id="op-empty" hidden data-i18n="operators.empty">搵唔到符合嘅公司。</p>
       <ul class="operator-list" id="operator-list"></ul>
     </div>
 
+    <div id="view-settings" class="view" data-view="settings" hidden>
+      <section class="panel">
+        <div class="section-head">
+          <h2 data-i18n="app.settings">設定</h2>
+          <button type="button" class="btn-text btn-text-strong" id="btn-settings-done" data-i18n="app.settingsDone">完成</button>
+        </div>
+        <div class="glass-card settings-card">
+          <div class="field">
+            <span class="field-label" id="lang-label" data-i18n="app.language">語言</span>
+            <div class="segmented" id="lang-select" role="group" aria-labelledby="lang-label">
+              <label class="segment">
+                <input type="radio" name="ui-lang" value="zh" checked>
+                <span>中文</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="ui-lang" value="en">
+                <span>English</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel panel-tools">
+        <h2 data-i18n="app.backup">備份</h2>
+        <div class="tool-row">
+          <button type="button" class="btn-secondary" id="btn-export" data-i18n="app.export">匯出 JSON</button>
+          <button type="button" class="btn-secondary" id="btn-import" data-i18n="app.import">匯入 JSON</button>
+          <button type="button" class="btn-danger-ghost" id="btn-clear" data-i18n="app.clear">全部清除</button>
+        </div>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </section>
+      <p class="footer-note settings-privacy" data-i18n="app.privacy">資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
+    </div>
+
     <footer class="footer">
-      <p>Data stays on this device only. Do not enter passport, card, or bank numbers.</p>
-      <p>資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
-      <p class="footer-note">Customs check: within 90 days, counted from the day after purchase. Minimum ¥5,000 before tax, per shop, per day. Since 1 Nov 2026 you pay the tax-inclusive price and claim the refund after customs confirms export. Refund figures marked 估計 are estimates from published fees, not a guarantee.</p>
+      <p data-i18n="app.privacy">資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
+      <p class="footer-note" data-i18n="app.footerNote">海關核對：購買翌日計起 90 日內。每間店舖每日未稅滿 ¥5,000。2026 年 11 月 1 日起先付含稅價，海關確認出口後先至退稅。標「估計」嘅金額係按已公開手續費估算，唔係保證。</p>
     </footer>
   </div>
 
-  <nav class="tab-bar" role="tablist" aria-label="主要分頁">
+  <nav class="tab-bar" role="tablist" data-i18n-aria="app.ariaTabs" aria-label="主要分頁">
     <button type="button" class="tab-btn" role="tab" id="tab-purchases" aria-controls="view-purchases" aria-selected="true" data-tab="purchases">
       <span class="tab-icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M7 7h10v13H7V7zm2 0V5.5A3 3 0 0 1 12 2.5 3 3 0 0 1 15 5.5V7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11h10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
       </span>
-      <span class="tab-label">購物紀錄<span class="tab-label-en">Purchases</span></span>
+      <span class="tab-label" data-i18n="tab.purchases">購物紀錄</span>
     </button>
     <button type="button" class="tab-btn" role="tab" id="tab-checklist" aria-controls="view-checklist" aria-selected="false" data-tab="checklist">
       <span class="tab-icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M4.5 6.2l1.2 1.3L7.7 5M4.5 12.2l1.2 1.3L7.7 11M4.5 18.2l1.2 1.3L7.7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
-      <span class="tab-label">出發清單<span class="tab-label-en">Checklist</span></span>
+      <span class="tab-label" data-i18n="tab.checklist">離境清單</span>
     </button>
     <button type="button" class="tab-btn" role="tab" id="tab-operators" aria-controls="view-operators" aria-selected="false" data-tab="operators">
       <span class="tab-icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/><rect x="4" y="14" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/></svg>
       </span>
-      <span class="tab-label">退稅公司<span class="tab-label-en">Operators</span></span>
+      <span class="tab-label" data-i18n="tab.operators">退稅公司</span>
     </button>
   </nav>
 
@@ -186,116 +205,116 @@
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-grab" aria-hidden="true"></div>
       <div class="sheet-bar">
-        <button type="button" class="btn-text" id="btn-cancel">Cancel</button>
-        <h2 id="sheet-title">Add purchase</h2>
-        <button type="button" class="btn-text btn-text-strong" id="btn-save">Save</button>
+        <button type="button" class="btn-text" id="btn-cancel" data-i18n="form.cancel">取消</button>
+        <h2 id="sheet-title" data-i18n="form.add">新增紀錄</h2>
+        <button type="button" class="btn-text btn-text-strong" id="btn-save" data-i18n="form.save">儲存</button>
       </div>
       <form class="sheet-form" id="purchase-form" novalidate>
         <div class="scan-row">
-          <button type="button" class="btn-secondary btn-scan" id="btn-scan">掃描收據 QR · Scan receipt QR</button>
+          <button type="button" class="btn-secondary btn-scan" id="btn-scan" data-i18n="form.scan">掃描收據 QR</button>
           <input type="file" id="scan-file" accept="image/*" hidden>
           <p class="scan-status" id="scan-status" hidden></p>
         </div>
 
         <div class="ios-group">
           <label class="field">
-            <span class="field-label">Shop <span class="hint">店舖</span></span>
-            <input type="text" id="field-shop" name="shop" maxlength="120" autocomplete="off" required placeholder="Uniqlo, Don Quijote…">
+            <span class="field-label" data-i18n="form.shop">店舖</span>
+            <input type="text" id="field-shop" name="shop" maxlength="120" autocomplete="off" required data-i18n-placeholder="form.shopPh" placeholder="Uniqlo、Don Quijote…">
           </label>
           <label class="field">
-            <span class="field-label">Purchase date <span class="hint">購買日期</span></span>
+            <span class="field-label" data-i18n="form.date">購買日期</span>
             <input type="date" id="field-date" name="purchaseDate" required>
           </label>
           <label class="field">
-            <span class="field-label">Trip <span class="hint">行程</span> <span class="optional">optional</span></span>
-            <input type="text" id="field-trip" name="trip" maxlength="80" autocomplete="off" placeholder="Dec 2026, Tokyo…">
+            <span class="field-label"><span data-i18n="form.trip">行程</span> <span class="optional" data-i18n="form.optional">選填</span></span>
+            <input type="text" id="field-trip" name="trip" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh" placeholder="2026年12月、東京…">
           </label>
           <label class="field">
-            <span class="field-label">Amount, tax incl. <span class="hint">含稅金額</span></span>
+            <span class="field-label" data-i18n="form.amount">含稅金額</span>
             <span class="field-input-wrap">
               <span class="yen-prefix" aria-hidden="true">¥</span>
               <input type="number" id="field-amount" name="amount" inputmode="numeric" min="0" step="1" required placeholder="0">
             </span>
           </label>
           <div class="field field-tax">
-            <label class="field-label" for="field-tax">Tax amount <span class="hint">稅額</span></label>
+            <label class="field-label" for="field-tax" data-i18n="form.tax">稅額</label>
             <div class="tax-row">
               <span class="field-input-wrap tax-input">
                 <span class="yen-prefix" aria-hidden="true">¥</span>
                 <input type="number" id="field-tax" name="tax" inputmode="numeric" min="0" step="1" required placeholder="0">
               </span>
-              <div class="tax-helpers" role="group" aria-label="Auto-fill tax">
-                <button type="button" class="btn-chip" id="btn-tax-10" title="Standard 10%: amount × 10 ÷ 110">10%</button>
-                <button type="button" class="btn-chip" id="btn-tax-8" title="Reduced 8%: amount × 8 ÷ 108">8%</button>
+              <div class="tax-helpers" role="group" aria-label="10% / 8%">
+                <button type="button" class="btn-chip" id="btn-tax-10" title="10%">10%</button>
+                <button type="button" class="btn-chip" id="btn-tax-8" title="8%">8%</button>
               </div>
             </div>
-            <p class="field-help">Auto-fill is a helper only and stays editable. 10% = amount × 10 ÷ 110; 8% reduced = amount × 8 ÷ 108.</p>
-            <p class="field-warn" id="min-warn" hidden>Pre-tax amount is under the ¥5,000 per shop per day minimum.</p>
+            <p class="field-help" data-i18n="form.taxHelp">自動填入只係幫手，你仍可改。10% = 金額 × 10 ÷ 110；減稅 8% = 金額 × 8 ÷ 108。</p>
+            <p class="field-warn" id="min-warn" hidden data-i18n="form.minWarn">未稅金額低過每間店舖每日 ¥5,000 嘅最低消費。</p>
           </div>
         </div>
 
         <div class="ios-group">
           <label class="field">
-            <span class="field-label">Refund operator <span class="hint">退稅業者</span></span>
+            <span class="field-label" data-i18n="form.operator">退稅業者</span>
             <select id="field-operator" name="operator" required>
-              <option value="">Select…</option>
+              <option value="">請選擇…</option>
             </select>
           </label>
           <label class="field" id="other-operator-field" hidden>
-            <span class="field-label">Operator name <span class="hint">其他業者名稱</span></span>
-            <input type="text" id="field-operator-other" name="operatorOther" maxlength="80" autocomplete="off" placeholder="Name on the receipt">
+            <span class="field-label" data-i18n="form.operatorOther">其他業者名稱</span>
+            <input type="text" id="field-operator-other" name="operatorOther" maxlength="80" autocomplete="off" data-i18n-placeholder="form.operatorOtherPh" placeholder="收據上嘅名稱">
           </label>
           <div class="operator-info" id="operator-info" hidden></div>
           <div class="field field-toggle">
-            <span class="field-label" id="registered-label">Registered with operator <span class="hint">已向業者登記</span></span>
+            <span class="field-label" id="registered-label" data-i18n="form.registered">已向業者登記</span>
             <div class="segmented" role="group" aria-labelledby="registered-label">
               <label class="segment">
                 <input type="radio" name="registered" id="registered-no" value="no" checked>
-                <span>No</span>
+                <span data-i18n="form.no">唔係</span>
               </label>
               <label class="segment">
                 <input type="radio" name="registered" id="registered-yes" value="yes">
-                <span>Yes</span>
+                <span data-i18n="form.yes">係</span>
               </label>
             </div>
           </div>
           <label class="field">
-            <span class="field-label">Operator registration deadline <span class="hint">業者登記期限</span> <span class="optional">optional</span></span>
+            <span class="field-label"><span data-i18n="form.opDeadline">業者登記期限</span> <span class="optional" data-i18n="form.optional">選填</span></span>
             <input type="date" id="field-operator-deadline" name="operatorDeadline">
-            <p class="field-help" id="deadline-help">Only auto-filled when that operator states a period. You can still edit it.</p>
+            <p class="field-help" id="deadline-help" data-i18n="form.deadlineHelp">只有業者有寫明期限先會自動填上，你仍可改。</p>
           </label>
         </div>
 
         <div class="ios-group">
           <div class="field field-readonly">
-            <span class="field-label">Customs-check deadline <span class="hint">海關核對期限</span></span>
-            <p class="computed" id="customs-preview">Select a purchase date</p>
+            <span class="field-label" data-i18n="form.customs">海關核對期限</span>
+            <p class="computed" id="customs-preview">請先揀購買日期</p>
           </div>
           <label class="field">
-            <span class="field-label">Refund method <span class="hint">退稅方式</span></span>
+            <span class="field-label" data-i18n="form.method">退稅方式</span>
             <select id="field-refund-method" name="refundMethod">
-              <option value="card">信用卡 Card</option>
-              <option value="cash">現金 Cash</option>
-              <option value="other">其他 Other</option>
+              <option value="card">信用卡</option>
+              <option value="cash">現金</option>
+              <option value="other">其他</option>
             </select>
           </label>
           <label class="field">
-            <span class="field-label">Manual fee % <span class="hint">手動手續費 %</span> <span class="optional">optional</span></span>
-            <input type="number" id="field-fee-percent" name="feePercent" inputmode="decimal" min="0" max="100" step="0.1" placeholder="Leave blank to use published fees">
-            <p class="field-help">If set, this % of the tax replaces the operator/shop fee in the estimate. Cash-network fees are still added when the method is cash and known.</p>
+            <span class="field-label"><span data-i18n="form.feePercent">手動手續費 %</span> <span class="optional" data-i18n="form.optional">選填</span></span>
+            <input type="number" id="field-fee-percent" name="feePercent" inputmode="decimal" min="0" max="100" step="0.1">
+            <p class="field-help" data-i18n="form.feeHelp">若填寫，會用呢個稅額百分比取代業者／店舖手續費。選現金而且網絡費已知時，仍會加上網絡費。</p>
           </label>
           <div class="estimate-box" id="estimate-box"></div>
           <label class="field">
-            <span class="field-label">Refund status <span class="hint">退稅狀態</span></span>
+            <span class="field-label" data-i18n="form.status">退稅狀態</span>
             <select id="field-status" name="status" required></select>
           </label>
           <label class="field">
-            <span class="field-label">Scanned receipt URL <span class="hint">掃描到嘅連結</span> <span class="optional">optional</span></span>
-            <input type="url" id="field-scanned-url" name="scannedUrl" maxlength="500" autocomplete="off" placeholder="https://…">
+            <span class="field-label"><span data-i18n="form.scannedUrl">掃描到嘅連結</span> <span class="optional" data-i18n="form.optional">選填</span></span>
+            <input type="url" id="field-scanned-url" name="scannedUrl" maxlength="500" autocomplete="off" data-i18n-placeholder="form.scannedPh" placeholder="https://…">
           </label>
           <label class="field">
-            <span class="field-label">Notes <span class="hint">備註</span></span>
-            <textarea id="field-notes" name="notes" rows="3" maxlength="500" placeholder="Receipt ID, items to keep together…"></textarea>
+            <span class="field-label" data-i18n="form.notes">備註</span>
+            <textarea id="field-notes" name="notes" rows="3" maxlength="500" data-i18n-placeholder="form.notesPh" placeholder="收據編號、要一齊保留嘅物品…"></textarea>
           </label>
         </div>
 
@@ -309,19 +328,19 @@
     <div class="sheet scan-sheet" role="dialog" aria-modal="true" aria-labelledby="scan-title">
       <div class="sheet-grab" aria-hidden="true"></div>
       <div class="sheet-bar">
-        <button type="button" class="btn-text" id="btn-scan-close">Close</button>
-        <h2 id="scan-title">掃描 QR</h2>
+        <button type="button" class="btn-text" id="btn-scan-close" data-i18n="scan.close">關閉</button>
+        <h2 id="scan-title" data-i18n="scan.title">掃描 QR</h2>
         <span class="sheet-bar-spacer"></span>
       </div>
-      <p class="scan-help">相或鏡頭只喺呢部裝置處理，唔會上傳。The photo is processed on this device only and is never uploaded.</p>
+      <p class="scan-help" data-i18n="scan.help">相或鏡頭只喺呢部裝置處理，唔會上傳。</p>
       <div class="scan-video-wrap">
         <video id="scan-video" autoplay playsinline muted></video>
         <canvas id="scan-canvas" hidden></canvas>
         <p class="scan-live-status" id="scan-live-status">準備鏡頭…</p>
       </div>
       <div class="tool-row scan-actions">
-        <button type="button" class="btn-primary" id="btn-scan-camera">開鏡頭 Start camera</button>
-        <button type="button" class="btn-secondary" id="btn-scan-photo">從相簿揀 Pick photo</button>
+        <button type="button" class="btn-primary" id="btn-scan-camera" data-i18n="scan.camera">開鏡頭</button>
+        <button type="button" class="btn-secondary" id="btn-scan-photo" data-i18n="scan.photo">從相簿揀</button>
       </div>
     </div>
   </div>
@@ -329,19 +348,20 @@
   <div class="modal-root" id="import-modal" hidden>
     <div class="modal-backdrop" data-close="import"></div>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
-      <h2 id="import-title">Import backup</h2>
+      <h2 id="import-title" data-i18n="import.title">匯入備份</h2>
       <p id="import-summary"></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" id="btn-import-cancel">Cancel</button>
-        <button type="button" class="btn-secondary" id="btn-import-merge">Merge</button>
-        <button type="button" class="btn-primary" id="btn-import-replace">Replace all</button>
+        <button type="button" class="btn-secondary" id="btn-import-cancel" data-i18n="import.cancel">取消</button>
+        <button type="button" class="btn-secondary" id="btn-import-merge" data-i18n="import.merge">合併</button>
+        <button type="button" class="btn-primary" id="btn-import-replace" data-i18n="import.replace">全部取代</button>
       </div>
     </div>
   </div>
 
-  <script src="operators-data.js?v=3"></script>
-  <script src="jsqr.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="i18n.js?v=4"></script>
+  <script src="operators-data.js?v=4"></script>
+  <script src="jsqr.js?v=4"></script>
+  <script src="app.js?v=4"></script>
   <script>
     /* Failsafe if a stale cached app.js has no tab handlers. */
     (function () {
@@ -354,7 +374,7 @@
           api.setTab(tab);
           return;
         }
-        ["purchases", "checklist", "operators"].forEach(function (name) {
+        ["purchases", "checklist", "operators", "settings"].forEach(function (name) {
           var view = document.getElementById("view-" + name);
           var tabEl = document.getElementById("tab-" + name);
           if (view) view.hidden = name !== tab;
@@ -368,6 +388,8 @@
         var btn = ev.target.closest("[data-tab]");
         if (btn) go(btn.getAttribute("data-tab"));
       });
+      var settingsBtn = document.getElementById("btn-settings");
+      if (settingsBtn) settingsBtn.addEventListener("click", function () { go("settings"); });
     })();
   </script>
 </body>

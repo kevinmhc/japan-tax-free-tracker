@@ -92,6 +92,8 @@
   }
 
   function formatDisplayDate(iso) {
+    var api = i18n();
+    if (typeof api.formatDate === "function") return api.formatDate(iso);
     var dt = parseLocalDate(iso);
     if (!dt) return iso || "—";
     return dt.toLocaleDateString("en-GB", {
@@ -134,7 +136,7 @@
   function statusLabel(value) {
     for (var i = 0; i < STATUSES.length; i++) {
       if (STATUSES[i].value === value) {
-        return STATUSES[i].labelZh + " · " + STATUSES[i].label;
+        return t("status." + value);
       }
     }
     return value;
@@ -143,10 +145,10 @@
   function methodLabel(value) {
     for (var i = 0; i < REFUND_METHODS.length; i++) {
       if (REFUND_METHODS[i].value === value) {
-        return REFUND_METHODS[i].labelZh + " · " + REFUND_METHODS[i].label;
+        return t("method." + value);
       }
     }
-    return value || "信用卡 · Card";
+    return value || t("method.card");
   }
 
   function operatorDisplay(p) {
@@ -168,11 +170,11 @@
     if (days === null) return "";
     if (days < 0) {
       var n = Math.abs(days);
-      return n === 1 ? "1 day overdue" : n + " days overdue";
+      return n === 1 ? t("days.overdueOne") : t("days.overdue", { n: String(n) });
     }
-    if (days === 0) return "Due today";
-    if (days === 1) return "1 day left";
-    return days + " days left";
+    if (days === 0) return t("days.today");
+    if (days === 1) return t("days.one");
+    return t("days.n", { n: String(days) });
   }
 
   function newId() {
@@ -184,6 +186,33 @@
 
   function operatorsApi() {
     return global.TaxFreeOperators || {};
+  }
+
+  function i18n() {
+    return global.TaxFreeI18n || {};
+  }
+
+  function t(key, vars) {
+    var api = i18n();
+    if (typeof api.t === "function") return api.t(key, vars);
+    return key;
+  }
+
+  function isEn() {
+    return i18n().getLang && i18n().getLang() === "en";
+  }
+
+  function locText(zh, en) {
+    return isEn() ? (en || zh || "") : (zh || en || "");
+  }
+
+  function chipValue(chips, key) {
+    var api = operatorsApi();
+    if (!chips) return t("unconfirmed");
+    if (typeof api.chipText === "function") return api.chipText(chips[key]);
+    var v = chips[key];
+    if (v && typeof v === "object") return locText(v.zh, v.en);
+    return v || t("unconfirmed");
   }
 
   function networkName(id) {
@@ -319,17 +348,42 @@
   function estimateFor(p, method) {
     var api = operatorsApi();
     if (!api.estimateNetRefund) {
-      return { known: false, netMin: null, netMax: null, labelZh: "費用未確認／估計", labelEn: "Fee unknown / estimate" };
+      return { known: false, netMin: null, netMax: null, labelZh: t("est.unknown"), labelEn: t("est.unknown") };
     }
     var airport = (state && state.store && state.store.airport) || "";
     return api.estimateNetRefund(p, { method: method || p.refundMethod || "card", airport: airport });
   }
 
+  /** Short badge only: "¥900 估計" / "¥900 Estimate", or just 估計 / Estimate if the fee is unknown. */
   function formatEstimate(est) {
-    var api = operatorsApi();
-    if (api.formatNetLabel) return api.formatNetLabel(est);
-    if (!est || !est.known || est.netMin == null) return { zh: "費用未確認／估計", en: "Fee unknown / estimate" };
-    return { zh: formatYenRange(est.netMin, est.netMax) + " 估計", en: formatYenRange(est.netMin, est.netMax) + " estimate" };
+    if (!est || !est.known || est.netMin == null) return t("est.estimate");
+    return formatYenRange(est.netMin, est.netMax) + " " + t("est.estimate");
+  }
+
+  function estimateNotes(est) {
+    var parts = [];
+    if (!est || !est.known || est.netMin == null) {
+      parts.push(t("est.unknown"));
+    } else if (est.partial || est.approx) {
+      parts.push(t("est.partialNote"));
+    }
+    var notes = (est && est.notes) || [];
+    var i, line;
+    for (i = 0; i < notes.length; i++) {
+      line = locText(notes[i].zh, notes[i].en);
+      if (line && parts.indexOf(line) === -1) parts.push(line);
+    }
+    return parts;
+  }
+
+  function estimateDetailsHtml(est) {
+    var parts = estimateNotes(est);
+    if (!parts.length) return "";
+    return (
+      '<details class="est-details"><summary>' + escapeHtml(t("est.details")) + "</summary>" +
+      parts.map(function (line) { return "<p>" + escapeHtml(line) + "</p>"; }).join("") +
+      "</details>"
+    );
   }
 
   function computeTotals(purchases) {
@@ -420,7 +474,7 @@
         title = operatorDisplay(p);
       } else if (groupBy === "trip") {
         key = "trip:" + (p.trip || "");
-        title = p.trip || "未分行程 · No trip";
+        title = p.trip || "";
       } else {
         key = "date:" + p.date;
         title = formatDisplayDate(p.date);
@@ -509,7 +563,10 @@
     normalizePurchase: normalizePurchase,
     exportPayload: exportPayload,
     parseImport: parseImport,
-    groupPurchases: groupPurchases
+    groupPurchases: groupPurchases,
+    t: t,
+    formatEstimate: formatEstimate,
+    estimateNotes: estimateNotes
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -616,11 +673,15 @@
     el.airportNote = $("airport-note");
     el.checklistList = $("checklist-list");
     el.groupBy = $("group-by");
+    el.viewSettings = $("view-settings");
+    el.btnSettings = $("btn-settings");
+    el.btnSettingsDone = $("btn-settings-done");
+    el.langSelect = $("lang-select");
   }
 
   function fillSelects() {
     var i, opt;
-    el.operator.innerHTML = '<option value="">Select…</option>';
+    el.operator.innerHTML = '<option value="">' + t("form.select") + "</option>";
     for (i = 0; i < OPERATORS.length; i++) {
       opt = document.createElement("option");
       opt.value = OPERATORS[i];
@@ -631,19 +692,27 @@
     for (i = 0; i < STATUSES.length; i++) {
       opt = document.createElement("option");
       opt.value = STATUSES[i].value;
-      opt.textContent = STATUSES[i].labelZh + " · " + STATUSES[i].label;
+      opt.textContent = t("status." + STATUSES[i].value);
       el.status.appendChild(opt);
+    }
+    if (el.refundMethod) {
+      var methods = el.refundMethod.querySelectorAll("option");
+      for (i = 0; i < methods.length; i++) {
+        methods[i].textContent = t("method." + methods[i].value);
+      }
     }
     var api = operatorsApi();
     var airports = api.AIRPORTS || [];
     if (el.fieldAirport) {
-      el.fieldAirport.innerHTML = '<option value="">Select…</option>';
+      var keepAirport = el.fieldAirport.value;
+      el.fieldAirport.innerHTML = '<option value="">' + t("checklist.select") + "</option>";
       for (i = 0; i < airports.length; i++) {
         opt = document.createElement("option");
         opt.value = airports[i].id;
-        opt.textContent = airports[i].nameZh + " · " + airports[i].name;
+        opt.textContent = isEn() ? airports[i].name : (airports[i].nameZh || airports[i].name);
         el.fieldAirport.appendChild(opt);
       }
+      if (keepAirport) el.fieldAirport.value = keepAirport;
     }
   }
 
@@ -674,14 +743,17 @@
   }
 
   function setTab(name, fromHash) {
-    if (name !== "operators" && name !== "checklist") name = "purchases";
+    if (name !== "operators" && name !== "checklist" && name !== "settings") name = "purchases";
+    if (name === "settings" && state.tab && state.tab !== "settings") state.prevTab = state.tab;
     state.tab = name;
     if (el.viewPurchases) el.viewPurchases.hidden = name !== "purchases";
     if (el.viewChecklist) el.viewChecklist.hidden = name !== "checklist";
     if (el.viewOperators) el.viewOperators.hidden = name !== "operators";
+    if (el.viewSettings) el.viewSettings.hidden = name !== "settings";
     if (el.tabPurchases) el.tabPurchases.setAttribute("aria-selected", name === "purchases" ? "true" : "false");
     if (el.tabChecklist) el.tabChecklist.setAttribute("aria-selected", name === "checklist" ? "true" : "false");
     if (el.tabOperators) el.tabOperators.setAttribute("aria-selected", name === "operators" ? "true" : "false");
+    if (el.btnSettings) el.btnSettings.setAttribute("aria-pressed", name === "settings" ? "true" : "false");
     if (name === "operators") {
       var api = operatorsApi();
       if (typeof api.mountList === "function") api.mountList();
@@ -697,6 +769,7 @@
   }
 
   API.setTab = setTab;
+  API.applyLanguage = applyLanguage;
 
   function render() {
     var list = purchasesSorted();
@@ -731,7 +804,7 @@
       return (
         '<li class="is-' + escapeHtml(item.tone || "ok") + '">' +
         "<div><strong>" + escapeHtml(item.shop) + "</strong>" +
-        '<div class="purchase-meta">' + escapeHtml(item.kindLabel) + " · " +
+        '<div class="purchase-meta">' + escapeHtml(t("deadline." + (item.kind || "customs"))) + " · " +
         escapeHtml(formatDisplayDate(item.date)) + "</div></div>" +
         '<span class="tone tone-' + escapeHtml(item.tone || "ok") + '">' +
         escapeHtml(formatDaysLeft(item.days)) + "</span></li>"
@@ -739,13 +812,13 @@
     }).join("");
   }
 
-  function renderTotals(t, list) {
+  function renderTotals(totals, list) {
     if (!el.totalsGrid) return;
     el.totalsGrid.innerHTML =
-      statCard("Spent 消費", formatYen(t.totalSpent)) +
-      statCard("Tax 稅額", formatYen(t.totalTax)) +
-      statCard("Pending 未退", formatYen(t.taxPending)) +
-      statCard("Received 已退", formatYen(t.taxRefunded));
+      statCard(t("stat.spent"), formatYen(totals.totalSpent)) +
+      statCard(t("stat.tax"), formatYen(totals.totalTax)) +
+      statCard(t("stat.pending"), formatYen(totals.taxPending)) +
+      statCard(t("stat.received"), formatYen(totals.taxRefunded));
 
     var api = operatorsApi();
     var airport = state.store.airport || "";
@@ -758,25 +831,31 @@
       } else {
         el.compareCard.hidden = false;
         el.compareCard.innerHTML =
-          "<h3>估計淨退稅 Estimated net</h3>" +
-          '<div class="compare-row"><span>全部用卡 All to card</span><strong>' +
+          "<h3>" + escapeHtml(t("compare.title")) + "</h3>" +
+          '<div class="compare-row"><span>' + escapeHtml(t("compare.card")) + '</span><strong class="est-badge">' +
           escapeHtml(summarizeSum(cardSum)) + "</strong></div>" +
-          '<div class="compare-row"><span>全部現金 All in cash</span><strong>' +
+          '<div class="compare-row"><span>' + escapeHtml(t("compare.cash")) + '</span><strong class="est-badge">' +
           escapeHtml(summarizeSum(cashSum)) + "</strong></div>" +
-          '<p class="compare-note">估計按已公開手續費計算，唔係保證金額。Fees a source does not state are labelled 費用未確認／估計. Cash totals use this departure airport when one is set.</p>';
+          ((summarizeSumNotes(cardSum) || summarizeSumNotes(cashSum))
+            ? '<details class="est-details"><summary>' + escapeHtml(t("est.details")) + "</summary>" +
+              (summarizeSumNotes(cardSum) ? "<p>" + escapeHtml(t("compare.card")) + " · " + escapeHtml(summarizeSumNotes(cardSum)) + "</p>" : "") +
+              (summarizeSumNotes(cashSum) ? "<p>" + escapeHtml(t("compare.cash")) + " · " + escapeHtml(summarizeSumNotes(cashSum)) + "</p>" : "") +
+              "</details>"
+            : "") +
+          '<p class="compare-note">' + escapeHtml(t("compare.note")) + "</p>";
       }
     }
 
     if (el.statusCounts) {
       el.statusCounts.innerHTML = STATUSES.map(function (s) {
-        var n = t.byStatus[s.value] || 0;
-        return '<span class="status-pill">' + escapeHtml(s.labelZh) + " " + n + "</span>";
+        var n = totals.byStatus[s.value] || 0;
+        return '<span class="status-pill">' + escapeHtml(t("status." + s.value)) + " " + n + "</span>";
       }).join("");
     }
     if (el.operatorTotals) {
-      var keys = Object.keys(t.byOperator);
+      var keys = Object.keys(totals.byOperator);
       el.operatorTotals.innerHTML = keys.map(function (k) {
-        var row = t.byOperator[k];
+        var row = totals.byOperator[k];
         return '<span class="op-total-pill">' + escapeHtml(k) + " · " + row.count + " · " + formatYen(row.tax) + "</span>";
       }).join("");
     }
@@ -784,11 +863,17 @@
 
   function summarizeSum(sum) {
     if (!sum) return "—";
-    if (!sum.knownCount) return "費用未確認／估計";
-    var range = formatYenRange(sum.netMin, sum.netMax) + " 估計";
-    if (sum.unknownCount) range += "（" + sum.unknownCount + " 筆費用未確認）";
-    if (sum.partial || sum.approx) range += " · 部分未確認";
-    return range;
+    if (!sum.knownCount) return t("est.estimate");
+    return formatYenRange(sum.netMin, sum.netMax) + " " + t("est.estimate");
+  }
+
+  function summarizeSumNotes(sum) {
+    var parts = [];
+    if (!sum) return "";
+    if (!sum.knownCount || sum.unknownCount) parts.push(t("est.unknown"));
+    else if (sum.partial || sum.approx) parts.push(t("est.partialNote"));
+    if (sum.unknownCount) parts.push(t("est.unknownCount", { n: String(sum.unknownCount) }));
+    return parts.join(" ");
   }
 
   function renderPurchases(list) {
@@ -802,21 +887,31 @@
     el.purchaseList.innerHTML = groups.map(function (g) {
       var nets = g.purchases.map(function (p) { return estimateFor(p); });
       var known = nets.filter(function (e) { return e.known && e.netMin != null; });
-      var netLabel = "費用未確認／估計";
+      var netLabel = t("est.estimate");
+      var groupNotes = [];
       if (known.length) {
         var min = 0, max = 0, i;
         for (i = 0; i < known.length; i++) {
           min += known[i].netMin;
           max += known[i].netMax;
         }
-        netLabel = formatYenRange(min, max) + " 估計";
-        if (known.length !== nets.length) netLabel += "（部分未確認）";
+        netLabel = formatYenRange(min, max) + " " + t("est.estimate");
+        if (known.length !== nets.length) groupNotes.push(t("est.unknown"));
+        if (known.some(function (e) { return e.partial || e.approx; })) groupNotes.push(t("est.partialNote"));
+      } else {
+        groupNotes.push(t("est.unknown"));
       }
+      var title = g.title || t("group.noTrip");
       return (
         '<section class="group-card">' +
-        '<div class="group-head"><h3>' + escapeHtml(g.title) + "</h3>" +
-        '<div class="group-meta">' + g.count + " 筆 · 稅額 " + formatYen(g.tax) +
-        "<br>淨退 " + escapeHtml(netLabel) + "</div></div>" +
+        '<div class="group-head"><h3>' + escapeHtml(title) + "</h3>" +
+        '<div class="group-meta">' + escapeHtml(t("group.meta", { count: String(g.count), tax: formatYen(g.tax) })) +
+        '<br><span class="est-badge">' + escapeHtml(t("group.net", { net: netLabel })) + "</span>" +
+        (groupNotes.length
+          ? '<details class="est-details"><summary>' + escapeHtml(t("est.details")) + "</summary><p>" +
+            escapeHtml(groupNotes.join(" · ")) + "</p></details>"
+          : "") +
+        "</div></div>" +
         '<div class="group-cards">' + g.purchases.map(purchaseCardHtml).join("") +
         "</div></section>"
       );
@@ -829,11 +924,11 @@
     var meta = operatorsApi().metaByPurchaseName ? operatorsApi().metaByPurchaseName(p.operator) : null;
     var cashLine = "";
     if (meta) {
-      if (meta.cashSupported === "no") cashLine = "唔得機場現金 · No airport cash";
+      if (meta.cashSupported === "no") cashLine = t("purchase.noAirportCash");
       else if (meta.cashNetworks && meta.cashNetworks.length) {
-        cashLine = "現金網絡 · " + meta.cashNetworks.map(networkName).join(" / ");
+        cashLine = t("purchase.cashNetworks", { networks: meta.cashNetworks.map(networkName).join(" / ") });
       } else if (meta.cashSupported === "unconfirmed") {
-        cashLine = "機場現金未確認 · Cash unconfirmed";
+        cashLine = t("purchase.cashUnconfirmed");
       }
     }
     return (
@@ -846,16 +941,16 @@
       '<p class="purchase-line">' + escapeHtml(operatorDisplay(p)) + " · " +
       escapeHtml(statusLabel(p.status)) + " · " + escapeHtml(methodLabel(p.refundMethod)) + "</p>" +
       (cashLine ? '<p class="purchase-line">' + escapeHtml(cashLine) + "</p>" : "") +
-      '<p class="purchase-line">稅額 ' + formatYen(p.tax) +
-      " · 海關 " + escapeHtml(formatDisplayDate(customsDeadline(p.date))) +
-      (p.operatorDeadline ? " · 登記 " + escapeHtml(formatDisplayDate(p.operatorDeadline)) : "") + "</p>" +
-      '<div class="estimate-line"><span class="est-label">估計淨退稅 · Estimated net</span>' +
-      escapeHtml(net.zh) + "</div>" +
+      '<p class="purchase-line">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) +
+      " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) })) +
+      (p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
+      '<div class="estimate-line"><span class="est-badge">' + escapeHtml(net) + "</span>" +
+      estimateDetailsHtml(est) + "</div>" +
       (p.scannedUrl ? '<p class="purchase-line">QR：' + escapeHtml(p.scannedUrl) + "</p>" : "") +
       (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
       '<div class="purchase-actions">' +
-      '<button type="button" class="btn-secondary" data-action="edit">Edit</button>' +
-      '<button type="button" class="btn-danger-ghost" data-action="delete">Delete</button>' +
+      '<button type="button" class="btn-secondary" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
+      '<button type="button" class="btn-danger-ghost" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
       "</div></article>"
     );
   }
@@ -882,16 +977,16 @@
       el.operatorInfo.innerHTML = "";
       return;
     }
-    var cash = "機場現金未確認 · Airport cash unconfirmed";
-    if (meta.cashSupported === "no") cash = "官方列明唔支援機場現金 · Official material: no airport cash";
+    var cash = t("info.cashUnconfirmed");
+    if (meta.cashSupported === "no") cash = t("info.cashNo");
     else if (meta.cashNetworks && meta.cashNetworks.length) {
-      cash = "可退現金 · Cash networks: " + meta.cashNetworks.map(networkName).join(", ");
+      cash = t("info.cashYes", { networks: meta.cashNetworks.map(networkName).join(", ") });
     }
     var fee = "";
-    if (meta.chips && meta.chips.cardFee) fee += "卡費 Card fee：" + meta.chips.cardFee;
-    if (meta.chips && meta.chips.cashFee) fee += (fee ? " · " : "") + "現金費 Cash fee：" + meta.chips.cashFee;
+    if (meta.chips && meta.chips.cardFee) fee += t("info.cardFee", { fee: chipValue(meta.chips, "cardFee") });
+    if (meta.chips && meta.chips.cashFee) fee += (fee ? " · " : "") + t("info.cashFee", { fee: chipValue(meta.chips, "cashFee") });
     var link = meta.registerUrl
-      ? '<p>登記連結 Registration：<a href="' + escapeHtml(meta.registerUrl) + '" target="_blank" rel="noopener noreferrer">' +
+      ? "<p>" + escapeHtml(t("info.link")) + ' <a href="' + escapeHtml(meta.registerUrl) + '" target="_blank" rel="noopener noreferrer">' +
         escapeHtml(meta.registerUrl) + "</a></p>"
       : "";
     el.operatorInfo.hidden = false;
@@ -901,7 +996,7 @@
   function updateCustomsPreview() {
     var due = customsDeadline(el.date.value);
     if (!due) {
-      el.customsPreview.textContent = "Select a purchase date";
+      el.customsPreview.textContent = t("form.customsNeedDate");
       return;
     }
     el.customsPreview.textContent = formatDisplayDate(due);
@@ -915,9 +1010,7 @@
     var due = api.registrationDeadline(el.date.value, name);
     el.operatorDeadline.value = due || "";
     if (el.deadlineHelp) {
-      el.deadlineHelp.textContent = due
-        ? "已按業者公開期限自動填上，你仍可改。Auto-filled from the period that operator states; you can still edit it."
-        : "Only auto-filled when that operator states a period. You can still edit it.";
+      el.deadlineHelp.textContent = due ? t("form.deadlineHelpFilled") : t("form.deadlineHelp");
     }
   }
 
@@ -941,18 +1034,17 @@
       feePercent: normalizeFeePercent(el.feePercent.value)
     };
     if (!draft.tax) {
-      el.estimateBox.innerHTML = "<p>填咗稅額之後會顯示估計淨退稅。</p>";
+      el.estimateBox.innerHTML = "<p>" + escapeHtml(t("form.estimateNeedTax")) + "</p>";
       return;
     }
     var est = estimateFor(draft);
     var net = formatEstimate(est);
-    var notes = (est.notes || []).map(function (n) {
-      return "<p>" + escapeHtml(n.zh || "") + (n.en ? '<span class="en"> ' + escapeHtml(n.en) + "</span>" : "") + "</p>";
+    var extra = estimateNotes(est).map(function (line) {
+      return "<p>" + escapeHtml(line) + "</p>";
     }).join("");
     el.estimateBox.innerHTML =
-      "<p><strong>" + escapeHtml(net.zh) + "</strong></p>" +
-      "<p>" + escapeHtml(est.labelZh) + " · " + escapeHtml(est.labelEn) + "</p>" +
-      notes;
+      '<p><strong class="est-badge">' + escapeHtml(net) + "</strong></p>" +
+      (extra ? '<details class="est-details" open><summary>' + escapeHtml(t("est.details")) + "</summary>" + extra + "</details>" : "");
   }
 
   function applyTaxHelper(rate) {
@@ -983,7 +1075,7 @@
     state.editingId = purchase ? purchase.id : null;
     state.taxAutoRate = null;
     state.allowDeadlineAutofill = !purchase;
-    el.sheetTitle.textContent = purchase ? "Edit purchase" : "Add purchase";
+    el.sheetTitle.textContent = purchase ? t("form.edit") : t("form.add");
     el.form.reset();
     showFormError("");
     showScanStatus("");
@@ -1041,11 +1133,11 @@
     if (ev) ev.preventDefault();
     var p = readForm();
     if (!p) {
-      showFormError("Please fill shop, date, amount, tax and operator.");
+      showFormError(t("form.errorRequired"));
       return;
     }
     if (p.operator === "Other" && !p.operatorOther) {
-      showFormError("Please enter the operator name, or pick one from the list.");
+      showFormError(t("form.errorOther"));
       return;
     }
     var list = state.store.purchases.slice();
@@ -1064,7 +1156,7 @@
   function deletePurchase(id) {
     var p = findPurchase(id);
     if (!p) return;
-    var ok = global.confirm("Delete “" + p.shop + "”? This cannot be undone.");
+    var ok = global.confirm(t("import.deleteConfirm", { shop: p.shop }));
     if (!ok) return;
     state.store.purchases = state.store.purchases.filter(function (row) { return row.id !== id; });
     saveStore(state.store);
@@ -1096,15 +1188,15 @@
     reader.onload = function () {
       var result = parseImport(String(reader.result || ""));
       if (!result.ok) {
-        global.alert(result.error || "Could not import that file.");
+        global.alert(result.error || t("import.bad"));
         el.importFile.value = "";
         return;
       }
       state.pendingImport = result;
-      el.importSummary.textContent =
-        "Found " + result.purchases.length + " purchase(s)" +
-        (result.skipped ? " (" + result.skipped + " skipped)" : "") +
-        ". Merge keeps what is already on this device; Replace all overwrites it.";
+      el.importSummary.textContent = t("import.summary", {
+        count: String(result.purchases.length),
+        skipped: result.skipped ? t("import.skipped", { n: String(result.skipped) }) : ""
+      });
       el.importModal.hidden = false;
     };
     reader.readAsText(file);
@@ -1120,11 +1212,7 @@
     var incoming = state.pendingImport && state.pendingImport.purchases;
     if (!incoming) return;
     if (mode === "replace") {
-      var ok = global.confirm(
-        "Replace all purchases on this device with the " +
-          incoming.length +
-          " record(s) from the file?"
-      );
+      var ok = global.confirm(t("import.replaceConfirm", { count: String(incoming.length) }));
       if (!ok) return;
       state.store.purchases = incoming.slice();
       var extras = state.pendingImport.extras || {};
@@ -1152,12 +1240,10 @@
 
   function clearAll() {
     if (!state.store.purchases.length) {
-      global.alert("There are no purchases to clear.");
+      global.alert(t("import.clearEmpty"));
       return;
     }
-    var ok = global.confirm(
-      "Delete all purchases stored on this device? This cannot be undone. Export a JSON backup first if you might need them."
-    );
+    var ok = global.confirm(t("import.clearConfirm"));
     if (!ok) return;
     state.store = emptyStore();
     saveStore(state.store);
@@ -1199,7 +1285,7 @@
     if (el.airportNote) {
       if (airport && (airport.noteZh || airport.noteEn)) {
         el.airportNote.hidden = false;
-        el.airportNote.textContent = (airport.noteZh || "") + (airport.noteEn ? " " + airport.noteEn : "");
+        el.airportNote.textContent = locText(airport.noteZh, airport.noteEn);
       } else {
         el.airportNote.hidden = true;
         el.airportNote.textContent = "";
@@ -1209,8 +1295,8 @@
     var items = [];
     items.push({
       id: "customs-kiosk",
-      title: "過海關機／Visit Japan Web（托運行李前）",
-      body: "Do the customs kiosk or Visit Japan Web check before you drop your bags. 出發當日喺寄艙之前先完成核對。"
+      title: t("checklist.kioskTitle"),
+      body: t("checklist.kioskBody")
     });
 
     var list = purchasesSorted();
@@ -1220,9 +1306,9 @@
       if (!p.registered && p.status === "not_registered") {
         items.push({
           id: "unreg:" + p.id,
-          title: "未登記 · " + p.shop,
+          title: t("checklist.unreg", { shop: p.shop }),
           body: operatorDisplay(p) + " · " + formatDisplayDate(p.date) +
-            (p.operatorDeadline ? " · 登記期限 " + formatDisplayDate(p.operatorDeadline) : " · 未有自動登記期限")
+            " · " + (p.operatorDeadline ? t("checklist.deadline", { date: formatDisplayDate(p.operatorDeadline) }) : t("checklist.noDeadline"))
         });
       }
     }
@@ -1233,30 +1319,30 @@
       nets = airport && api.networksForAirport ? api.networksForAirport(airportId) : (airportId ? [] : null);
       msg = "";
       if (!airportId) {
-        msg = "未揀機場，唔能夠核對該場有冇 Cash Japan／Glory。Set a departure airport to check cash networks.";
+        msg = t("checklist.noAirport");
       } else if (!nets || !nets.length) {
-        msg = (airport && airport.nameZh ? airport.nameZh : "此機場") + " 公開名單無 Cash Japan／Glory。";
+        msg = t("checklist.airportNone", { airport: airport ? locText(airport.nameZh, airport.name) : t("checklist.thisAirport") });
       } else {
-        msg = "呢個機場有 " + nets.map(networkName).join(" / ") + "。";
+        msg = t("checklist.airportHas", { networks: nets.map(networkName).join(" / ") });
         if (!meta) {
-          msg += " 呢筆業者未有足夠資料確認可唔可以喺呢度領現（未確認）。";
+          msg += " " + t("checklist.opUnknown");
         } else if (meta.cashSupported === "no") {
-          msg += " 呢個業者官方列明唔支援機場現金。";
+          msg += " " + t("checklist.opNo");
         } else if (!meta.cashNetworks || !meta.cashNetworks.length || meta.cashSupported === "unconfirmed") {
-          msg += " 業者是否支援機場現金未確認。";
+          msg += " " + t("checklist.opUnconfirmed");
         } else {
           atAirport = meta.cashNetworks.filter(function (n) { return nets.indexOf(n) !== -1; });
           if (atAirport.length) {
             supported = atAirport.map(networkName).join(" / ");
-            msg += " 呢個業者可以喺 " + supported + " 領現。";
+            msg += " " + t("checklist.opYes", { networks: supported });
           } else {
-            msg += " 呢個業者支援嘅現金網絡（" + meta.cashNetworks.map(networkName).join(" / ") + "）呢個機場名單上冇。";
+            msg += " " + t("checklist.opMismatch", { networks: meta.cashNetworks.map(networkName).join(" / ") });
           }
         }
       }
       items.push({
         id: "cash:" + p.id,
-        title: "現金退稅 · " + p.shop,
+        title: t("checklist.cashTitle", { shop: p.shop }),
         body: msg
       });
     }
@@ -1305,7 +1391,7 @@
   function openScan() {
     if (!el.scanRoot) return;
     el.scanRoot.hidden = false;
-    if (el.scanLiveStatus) el.scanLiveStatus.textContent = "相或鏡頭只喺呢部裝置處理，唔會上傳。";
+    if (el.scanLiveStatus) el.scanLiveStatus.textContent = t("scan.ready");
   }
 
   function applyDecodedText(text) {
@@ -1320,11 +1406,11 @@
       state.allowDeadlineAutofill = true;
       maybeAutofillDeadline();
       updateEstimateBox();
-      showScanStatus("已配對：" + match.purchaseName + "。Matched this operator from the receipt URL.", "ok");
+      showScanStatus(t("scan.matched", { name: match.purchaseName }), "ok");
     } else if (match && match.match && match.kind === "network") {
-      showScanStatus("呢個係機場現金網絡連結，唔能夠判斷店舖嘅退稅業者。未能識別，請自己揀。Unrecognised, please choose yourself.", "warn");
+      showScanStatus(t("scan.network"), "warn");
     } else {
-      showScanStatus("未能識別，請自己揀。Unrecognised, please choose yourself.", "warn");
+      showScanStatus(t("scan.unrecognised"), "warn");
     }
     closeScan();
     return true;
@@ -1367,11 +1453,11 @@
 
   function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (el.scanLiveStatus) el.scanLiveStatus.textContent = "呢個瀏覽器開唔到鏡頭，請改用相簿相片。Camera is not available; pick a photo instead.";
+      if (el.scanLiveStatus) el.scanLiveStatus.textContent = t("scan.noCamera");
       return;
     }
     stopCamera();
-    if (el.scanLiveStatus) el.scanLiveStatus.textContent = "開緊鏡頭… Starting camera…";
+    if (el.scanLiveStatus) el.scanLiveStatus.textContent = t("scan.starting");
     navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
@@ -1389,13 +1475,11 @@
         }
       }
       if (el.scanLiveStatus) {
-        el.scanLiveStatus.textContent = state.scan.detector
-          ? "對準收據上嘅 QR。Using the built-in detector where available; jsQR is the fallback."
-          : "對準收據上嘅 QR（jsQR 後備）。BarcodeDetector is not available in this browser, so a local jsQR fallback is used. This is common in iOS Safari.";
+        el.scanLiveStatus.textContent = state.scan.detector ? t("scan.aimDetector") : t("scan.aimJsQR");
       }
       state.scan.timer = setInterval(tickDetect, 250);
     }).catch(function () {
-      if (el.scanLiveStatus) el.scanLiveStatus.textContent = "鏡頭權限被拒絕，請改用相簿相片。Camera permission was denied; pick a photo instead.";
+      if (el.scanLiveStatus) el.scanLiveStatus.textContent = t("scan.denied");
     });
   }
 
@@ -1416,7 +1500,7 @@
       URL.revokeObjectURL(url);
       var finish = function (text) {
         if (text) applyDecodedText(text);
-        else showScanStatus("相片度唔到 QR，請再試或自己揀業者。No QR could be read from that photo.", "warn");
+        else showScanStatus(t("scan.noQr"), "warn");
       };
       if (global.BarcodeDetector) {
         try {
@@ -1432,15 +1516,43 @@
     };
     img.onerror = function () {
       URL.revokeObjectURL(url);
-      showScanStatus("讀唔到呢張相。Could not read that image.", "warn");
+      showScanStatus(t("scan.badImage"), "warn");
     };
     img.src = url;
   }
 
   /* ---------- Init ---------- */
 
+  function applyLanguage(next) {
+    if (i18n().setLang) i18n().setLang(next);
+    else if (i18n().applyStatic) i18n().applyStatic(document);
+    if (el.langSelect) {
+      var radios = el.langSelect.querySelectorAll("input[name='ui-lang']");
+      for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === (i18n().getLang ? i18n().getLang() : "zh");
+    }
+    fillSelects();
+    if (state.store) {
+      if (el.fieldDeparture) el.fieldDeparture.value = state.store.departureDate || "";
+      if (el.fieldAirport) el.fieldAirport.value = state.store.airport || "";
+    }
+    render();
+    if (el.sheetRoot && !el.sheetRoot.hidden) {
+      updateOperatorInfo();
+      updateCustomsPreview();
+      maybeAutofillDeadline();
+      updateEstimateBox();
+      el.sheetTitle.textContent = state.editingId ? t("form.edit") : t("form.add");
+    }
+  }
+
   function init() {
     bindElements();
+    if (i18n().applyStatic) i18n().applyStatic(document);
+    if (el.langSelect) {
+      var current = i18n().getLang ? i18n().getLang() : "zh";
+      var radios = el.langSelect.querySelectorAll("input[name='ui-lang']");
+      for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === current;
+    }
     fillSelects();
     state.store = loadStore();
 
@@ -1531,15 +1643,23 @@
     if (el.tabPurchases) el.tabPurchases.addEventListener("click", function () { setTab("purchases"); });
     if (el.tabChecklist) el.tabChecklist.addEventListener("click", function () { setTab("checklist"); });
     if (el.tabOperators) el.tabOperators.addEventListener("click", function () { setTab("operators"); });
+    if (el.btnSettings) el.btnSettings.addEventListener("click", function () { setTab("settings"); });
+    if (el.btnSettingsDone) el.btnSettingsDone.addEventListener("click", function () { setTab(state.prevTab || "purchases"); });
+    if (el.langSelect) {
+      el.langSelect.addEventListener("change", function (ev) {
+        var input = ev.target.closest("input[name='ui-lang']");
+        if (input) applyLanguage(input.value);
+      });
+    }
 
     global.addEventListener("hashchange", function () {
       var h = (location.hash || "").replace(/^#/, "");
-      if (h === "operators" || h === "purchases" || h === "checklist") setTab(h, true);
+      if (h === "operators" || h === "purchases" || h === "checklist" || h === "settings") setTab(h, true);
     });
 
     render();
     var initialTab = (location.hash || "").replace(/^#/, "");
-    setTab(initialTab === "operators" || initialTab === "checklist" ? initialTab : "purchases", true);
+    setTab(initialTab === "operators" || initialTab === "checklist" || initialTab === "settings" ? initialTab : "purchases", true);
   }
 
   if (document.readyState === "loading") {

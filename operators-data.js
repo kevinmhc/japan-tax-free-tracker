@@ -952,7 +952,7 @@
       deadline: { kind: "from_day_after_purchase", days: 180 },
       cashNetworks: ["cash-japan", "glory"],
       cashSupported: "yes",
-      chips: { account: "要開戶", cash: "可退現金", cardFee: "由店舖定", cashFee: "再加網絡費", cvv: "要 3-D Secure" },
+      chips: { account: { zh: "要開戶", en: "Required" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "由店舖定", en: "Set by the shop" }, cashFee: { zh: "再加網絡費", en: "Plus network fee" }, cvv: { zh: "要 3-D Secure", en: "3-D Secure required" } },
       fees: {
         known: false,
         model: "set_by_shop",
@@ -970,7 +970,7 @@
       deadline: null,
       cashNetworks: ["cash-japan"],
       cashSupported: "yes",
-      chips: { account: "櫃位或 App", cash: "Cash Japan", cardFee: "由店舖定", cashFee: "再加 10%", cvv: "未確認" },
+      chips: { account: { zh: "櫃位或 App", en: "Counter or app" }, cash: { zh: "Cash Japan", en: "Cash Japan" }, cardFee: { zh: "由店舖定", en: "Set by the shop" }, cashFee: { zh: "再加 10%", en: "Plus 10%" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: false,
         model: "set_by_shop",
@@ -989,7 +989,7 @@
       deadline: { kind: "on_purchase_date" },
       cashNetworks: [],
       cashSupported: "no",
-      chips: { account: "要 App", cash: "唔得現金", cardFee: "未稅 1.5–3.36%", cashFee: "唔適用", cvv: "未確認" },
+      chips: { account: { zh: "要 App", en: "App required" }, cash: { zh: "唔得", en: "No" }, cardFee: { zh: "未稅 1.5–3.36%", en: "1.5–3.36% of pre-tax" }, cashFee: { zh: "唔適用", en: "N/A" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: true,
         model: "compound_percent_of_pretax",
@@ -1008,7 +1008,7 @@
       deadline: { kind: "from_purchase", days: 200 },
       cashNetworks: ["cash-japan", "glory"],
       cashSupported: "yes",
-      chips: { account: "要開戶", cash: "可退現金", cardFee: "未確認", cashFee: "再加網絡費", cvv: "未確認" },
+      chips: { account: { zh: "要開戶", en: "Required" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "未確認", en: "Unconfirmed" }, cashFee: { zh: "再加網絡費", en: "Plus network fee" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: false,
         model: "unknown",
@@ -1023,7 +1023,7 @@
       deadline: null,
       cashNetworks: ["glory"],
       cashSupported: "yes",
-      chips: { account: "網站登記", cash: "Glory 現金機", cardFee: "未確認", cashFee: "再加 Glory 費", cvv: "未確認" },
+      chips: { account: { zh: "網站登記", en: "Register on the website" }, cash: { zh: "Glory 現金機", en: "Glory cash machine" }, cardFee: { zh: "未確認", en: "Unconfirmed" }, cashFee: { zh: "再加 Glory 費", en: "Plus Glory fee" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: false,
         model: "unknown",
@@ -1038,7 +1038,7 @@
       deadline: null,
       cashNetworks: [],
       cashSupported: "unconfirmed",
-      chips: { account: "用手機／App", cash: "未確認", cardFee: "未稅 1.5%", cashFee: "未確認", cvv: "未確認" },
+      chips: { account: { zh: "用手機／App", en: "Phone / app" }, cash: { zh: "未確認", en: "Unconfirmed" }, cardFee: { zh: "未稅 1.5%", en: "1.5% of pre-tax" }, cashFee: { zh: "未確認", en: "Unconfirmed" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: true,
         model: "percent_of_pretax",
@@ -1054,7 +1054,7 @@
       deadline: null,
       cashNetworks: [],
       cashSupported: "unconfirmed",
-      chips: { account: "要開戶", cash: "未確認", cardFee: "未確認", cashFee: "未確認", cvv: "未確認" },
+      chips: { account: { zh: "要開戶", en: "Required" }, cash: { zh: "未確認", en: "Unconfirmed" }, cardFee: { zh: "未確認", en: "Unconfirmed" }, cashFee: { zh: "未確認", en: "Unconfirmed" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: false,
         model: "unknown",
@@ -1069,7 +1069,7 @@
       deadline: null,
       cashNetworks: [],
       cashSupported: "unconfirmed",
-      chips: { account: "要開戶", cash: "未確認", cardFee: "稅額 20%（最低¥300）", cashFee: "未確認", cvv: "官方唔使 CVC" },
+      chips: { account: { zh: "要開戶", en: "Required" }, cash: { zh: "未確認", en: "Unconfirmed" }, cardFee: { zh: "稅額 20%（最低¥300）", en: "20% of tax (min ¥300)" }, cashFee: { zh: "未確認", en: "Unconfirmed" }, cvv: { zh: "官方唔使 CVC", en: "Official pages: no CVC" } },
       fees: {
         known: true,
         model: "percent_of_tax_min",
@@ -1086,7 +1086,7 @@
       deadline: null,
       cashNetworks: ["cash-japan", "glory"],
       cashSupported: "yes",
-      chips: { account: "未確認", cash: "可退現金", cardFee: "未確認", cashFee: "再加網絡費", cvv: "未確認" },
+      chips: { account: { zh: "未確認", en: "Unconfirmed" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "未確認", en: "Unconfirmed" }, cashFee: { zh: "再加網絡費", en: "Plus network fee" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: false,
         model: "unknown",
@@ -1101,7 +1101,7 @@
       deadline: null,
       cashNetworks: [],
       cashSupported: "unconfirmed",
-      chips: { account: "店舖留電郵", cash: "可現金領取", cardFee: "€1 + 0–5%", cashFee: "未確認", cvv: "未確認" },
+      chips: { account: { zh: "店舖留電郵", en: "Leave email at the shop" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "€1 + 0–5%", en: "€1 + 0–5%" }, cashFee: { zh: "未確認", en: "Unconfirmed" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: true,
         partial: true,
@@ -1120,7 +1120,7 @@
       deadline: null,
       cashNetworks: [],
       cashSupported: "no",
-      chips: { account: "要開戶", cash: "唔得現金", cardFee: "未稅約 1–3%", cashFee: "唔適用", cvv: "卡要有安全碼" },
+      chips: { account: { zh: "要開戶", en: "Required" }, cash: { zh: "唔得", en: "No" }, cardFee: { zh: "未稅約 1–3%", en: "About 1–3% of pre-tax" }, cashFee: { zh: "唔適用", en: "N/A" }, cvv: { zh: "卡要有安全碼", en: "Card needs a security code" } },
       fees: {
         known: true,
         partial: true,
@@ -1138,7 +1138,7 @@
       deadline: null,
       cashNetworks: ["cash-japan"],
       cashSupported: "yes",
-      chips: { account: "唔使開戶", cash: "機場現金", cardFee: "唔適用", cashFee: "退稅額 10%", cvv: "唔適用" },
+      chips: { account: { zh: "唔使開戶", en: "Not required" }, cash: { zh: "機場現金", en: "Airport cash" }, cardFee: { zh: "唔適用", en: "N/A" }, cashFee: { zh: "退稅額 10%", en: "10% of the refund" }, cvv: { zh: "唔適用", en: "N/A" } },
       fees: { known: true, model: "network_only", network: "cash-japan", labelZh: "Cash Japan 收剩餘退稅額 10%。", labelEn: "Cash Japan takes 10% of the remaining refund." }
     },
     "glory": {
@@ -1148,7 +1148,7 @@
       deadline: null,
       cashNetworks: ["glory"],
       cashSupported: "yes",
-      chips: { account: "唔使開戶", cash: "機場現金機", cardFee: "唔適用", cashFee: "未稅 1.1%", cvv: "唔適用" },
+      chips: { account: { zh: "唔使開戶", en: "Not required" }, cash: { zh: "機場現金機", en: "Airport cash machine" }, cardFee: { zh: "唔適用", en: "N/A" }, cashFee: { zh: "未稅 1.1%", en: "1.1% of pre-tax" }, cvv: { zh: "唔適用", en: "N/A" } },
       fees: { known: true, model: "network_only", network: "glory", labelZh: "Glory 機台費為未稅價 1.1%（或另一未公布算法）。", labelEn: "Glory machine fee is 1.1% of the pre-tax price (or an unstated alternative)." }
     }
   };
@@ -1162,7 +1162,7 @@
       deadline: { kind: "from_purchase", days: 180 },
       cashNetworks: [],
       cashSupported: "unconfirmed",
-      chips: { account: "要登記", cash: "可機場領現", cardFee: "PPIH 唔收", cashFee: "網絡費未確認", cvv: "未確認" },
+      chips: { account: { zh: "要登記", en: "Registration required" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "PPIH 唔收", en: "PPIH charges none" }, cashFee: { zh: "網絡費未確認", en: "Network fee unconfirmed" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
       fees: {
         known: true,
         model: "none",
@@ -1537,78 +1537,123 @@
 
 
 
+  function i18nApi() {
+    return global.TaxFreeI18n || null;
+  }
+
+  function t(key, vars) {
+    var api = i18nApi();
+    if (api && typeof api.t === "function") return api.t(key, vars);
+    return key;
+  }
+
+  function isEn() {
+    var api = i18nApi();
+    return !!(api && api.getLang && api.getLang() === "en");
+  }
+
+  function chipText(value) {
+    if (value == null || value === "") return t("unconfirmed");
+    if (typeof value === "string") return value;
+    if (isEn()) return value.en || value.zh || t("unconfirmed");
+    return value.zh || value.en || t("unconfirmed");
+  }
+
   function metaChipsFor(op) {
     var meta = OPERATOR_META[op.id] || STORE_OPERATORS[op.id] || null;
     if (meta && meta.chips) return meta.chips;
-    function shortVal(field, fallback) {
-      if (!field) return fallback || "未確認";
-      if (field.value === "yes") return "可以";
-      if (field.value === "no") return "唔得";
-      var zh = field.zh || "";
-      if (zh.length <= 16) return zh || fallback || "未確認";
-      return (zh.slice(0, 14) + "…") || fallback || "未確認";
+    function shortVal(field) {
+      if (!field) return { zh: "未確認", en: "Unconfirmed" };
+      if (field.value === "yes") return { zh: "得", en: "Yes" };
+      if (field.value === "no") return { zh: "唔得", en: "No" };
+      return { zh: field.zh || "未確認", en: field.en || field.zh || "Unconfirmed" };
     }
     return {
-      account: shortVal(op.account, "未確認"),
-      cash: shortVal(op.cash, "未確認"),
-      cardFee: shortVal(op.feeCard, "未確認"),
-      cashFee: shortVal(op.feeCash, "未確認"),
-      cvv: shortVal(op.cvv, "未確認")
+      account: shortVal(op.account),
+      cash: shortVal(op.cash),
+      cardFee: shortVal(op.feeCard),
+      cashFee: shortVal(op.feeCash),
+      cvv: shortVal(op.cvv)
     };
   }
 
   function chipTone(value) {
     var v = String(value || "");
-    if (/未確認|Unconfirmed|唔適用|唔得/.test(v)) return " is-muted";
-    if (/可以|可退|唔使|PPIH 唔收|官方唔使/.test(v)) return " is-ok";
+    if (/未確認|Unconfirmed|唔適用|N\/A|唔得|^(No)$/.test(v)) return " is-muted";
+    if (/^得$|^Yes$|唔使|PPIH 唔收|官方唔使|Not required|charges none/.test(v)) return " is-ok";
     return "";
   }
 
   function renderChips(op) {
     var chips = metaChipsFor(op);
     var items = [
-      { key: "account", en: "Account", zh: "開戶", value: chips.account },
-      { key: "cash", en: "Cash", zh: "現金", value: chips.cash },
-      { key: "cardFee", en: "Card fee", zh: "卡費", value: chips.cardFee },
-      { key: "cashFee", en: "Cash fee", zh: "現金費", value: chips.cashFee },
-      { key: "cvv", en: "CVV", zh: "CVV", value: chips.cvv }
+      { key: "account", label: t("chip.account"), value: chipText(chips.account) },
+      { key: "cash", label: t("chip.cash"), value: chipText(chips.cash) },
+      { key: "cardFee", label: t("chip.cardFee"), value: chipText(chips.cardFee) },
+      { key: "cashFee", label: t("chip.cashFee"), value: chipText(chips.cashFee) },
+      { key: "cvv", label: t("chip.cvv"), value: chipText(chips.cvv) }
     ];
     return '<ul class="op-chips">' + items.map(function (item) {
       return (
         '<li class="op-chip' + chipTone(item.value) + '" data-chip="' + escapeText(item.key) + '">' +
-        '<span class="op-chip-label">' + escapeText(item.en) +
-        '<small>' + escapeText(item.zh) + "</small></span>" +
+        '<span class="op-chip-label">' + escapeText(item.label) + "</span>" +
         '<span class="op-chip-value">' + escapeText(item.value) + "</span></li>"
       );
     }).join("") + "</ul>";
   }
 
+  function sourceChip(field) {
+    if (!field) return "";
+    var type = field.sourceType || "operator";
+    var row = SRC[type] || SRC.operator;
+    var unconfirmed = field.confirmed === false || type === "thirdParty" || field.thirdPartyNote;
+    var label = isEn() ? (row.en || row.zh) : (row.zh || row.en);
+    if (field.thirdPartyNote && type !== "thirdParty") label += t("source.thirdPartyExtra");
+    return '<span class="source-chip' + (unconfirmed ? " is-unconfirmed" : "") + '">' + escapeText(label) + "</span>";
+  }
+
+  function renderField(labelZh, labelEn, field) {
+    var label = isEn() ? labelEn : labelZh;
+    var body;
+    if (i18nApi() && typeof i18nApi().fieldText === "function") {
+      body = i18nApi().fieldText(field);
+    } else {
+      body = field && (isEn() ? field.en : field.zh) ? (isEn() ? field.en : field.zh) : t("unconfirmed");
+    }
+    return (
+      '<div class="op-row"><div class="op-row-label">' + escapeText(label) +
+      "</div>" +
+      '<div class="op-row-value">' + escapeText(body) +
+      sourceChip(field) + "</div></div>"
+    );
+  }
+
   function renderOperatorCard(op) {
-    var kindZh = op.kind === "network" ? "機場現金網絡" : "退稅業者";
-    var kindEn = op.kind === "network" ? "Airport cash network" : "Refund operator";
+    var kind = op.kind === "network" ? t("operators.kindNetwork") : t("operators.kindOperator");
     var links = (op.sources || []).map(function (s) {
       return '<a href="' + escapeText(s.url) + '" target="_blank" rel="noopener noreferrer">' + escapeText(s.label) + "</a>";
     }).join("");
+    var name = isEn() ? (op.name || op.nameZh) : (op.nameZh || op.name);
     return (
       '<li class="operator-card" id="operator-card-' + escapeText(op.id) + '" data-id="' + escapeText(op.id) + '">' +
-      '<div class="operator-card-head"><p class="operator-kicker">' + escapeText(kindZh) + " · " + escapeText(kindEn) + "</p>" +
-      "<h3>" + escapeText(op.nameZh || op.name) + "</h3>" +
+      '<div class="operator-card-head"><p class="operator-kicker">' + escapeText(kind) + "</p>" +
+      "<h3>" + escapeText(name) + "</h3>" +
       (op.company ? '<p class="operator-company">' + escapeText(op.company) + "</p>" : "") +
       "</div>" +
       renderChips(op) +
       '<details class="op-details">' +
-      "<summary>詳細資料 <span>Details</span></summary>" +
+      "<summary>" + escapeText(t("operators.details")) + "</summary>" +
       '<div class="op-details-body">' +
-      renderField("使唔使開戶", "Account", op.account) +
-      renderField("可唔可以退現金", "Cash", op.cash) +
-      renderField("手續費", "Fee", op.feeGeneral) +
-      renderField("信用卡手續費", "Card fee", op.feeCard) +
-      renderField("現金手續費", "Cash fee", op.feeCash) +
-      renderField("需唔需要 CVV", "CVV", op.cvv) +
-      renderField("其他退款方式", "Methods", op.methods) +
-      renderField("登記期限", "Deadline", op.deadline) +
-      renderField("已知店舖", "Known stores", op.stores) +
-      '<div class="op-row"><div class="op-row-label">來源連結<small>Sources</small></div>' +
+      renderField(t("operators.rowAccount"), t("operators.rowAccount"), op.account) +
+      renderField(t("operators.rowCash"), t("operators.rowCash"), op.cash) +
+      renderField(t("operators.rowFee"), t("operators.rowFee"), op.feeGeneral) +
+      renderField(t("operators.rowCardFee"), t("operators.rowCardFee"), op.feeCard) +
+      renderField(t("operators.rowCashFee"), t("operators.rowCashFee"), op.feeCash) +
+      renderField(t("operators.rowCvv"), t("operators.rowCvv"), op.cvv) +
+      renderField(t("operators.rowMethods"), t("operators.rowMethods"), op.methods) +
+      renderField(t("operators.rowDeadline"), t("operators.rowDeadline"), op.deadline) +
+      renderField(t("operators.rowStores"), t("operators.rowStores"), op.stores) +
+      '<div class="op-row"><div class="op-row-label">' + escapeText(t("operators.rowSources")) + "</div>" +
       '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div>" +
       "</div></details></li>"
     );
@@ -1619,7 +1664,7 @@
     var sel = document.getElementById("op-jump");
     if (!sel) return;
     var current = sel.value || "";
-    var html = '<option value=\"\">全部 All</option>';
+    var html = '<option value="">' + escapeText(t("operators.jumpAll")) + "</option>";
     var operators = [];
     var networks = [];
     OPERATORS_COMPARISON.forEach(function (op) {
@@ -1628,14 +1673,14 @@
     });
     function opts(list) {
       return list.map(function (op) {
-        return '<option value="' + escapeText(op.id) + '">' + escapeText((op.nameZh || op.name) + (op.company ? " · " + op.company : "")) + "</option>";
+        var name = isEn() ? (op.name || op.nameZh) : (op.nameZh || op.name);
+        return '<option value="' + escapeText(op.id) + '">' + escapeText(name + (op.company ? " · " + op.company : "")) + "</option>";
       }).join("");
     }
-    html += '<optgroup label="退稅業者 Operators">' + opts(operators) + "</optgroup>";
-    html += '<optgroup label="機場現金網絡 Networks">' + opts(networks) + "</optgroup>";
+    html += '<optgroup label="' + escapeText(t("operators.groupOperators")) + '">' + opts(operators) + "</optgroup>";
+    html += '<optgroup label="' + escapeText(t("operators.groupNetworks")) + '">' + opts(networks) + "</optgroup>";
     sel.innerHTML = html;
     if (current) sel.value = current;
-    if (!sel.value) sel.value = current && current === sel.value ? current : "";
   }
 
   function bindOperatorControls() {
@@ -1670,8 +1715,9 @@
     var emptyEl = document.getElementById("op-empty");
     var researchedEl = document.getElementById("op-researched");
     if (researchedEl) {
-      researchedEl.textContent =
-        "資料查核日期 Last researched：" + RESEARCHED_ON_LABEL_ZH + " / " + RESEARCHED_ON_LABEL_EN;
+      researchedEl.textContent = t("operators.researched", {
+        date: isEn() ? RESEARCHED_ON_LABEL_EN : RESEARCHED_ON_LABEL_ZH
+      });
     }
     if (!listEl) return;
     var query = "";
@@ -1713,6 +1759,7 @@
     NETWORK_FEES: NETWORK_FEES,
     filterOperators: filterOperators,
     mountList: mountList,
+    chipText: chipText,
     matchOperatorFromUrl: matchOperatorFromUrl,
     hostFromText: hostFromText,
     metaByPurchaseName: metaByPurchaseName,
