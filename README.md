@@ -4,7 +4,7 @@ A private, mobile-friendly page for logging Japan tourist tax-free purchases und
 
 Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. Receipt QR photos and the camera feed are processed on this device only and are never uploaded. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
-Assets are cache-busted with `?v=5`. After an update, do a refresh if a tab or style looks stale.
+Assets are cache-busted with `?v=6`. After an update, do a refresh if a tab or style looks stale.
 
 ## Privacy
 
@@ -15,6 +15,8 @@ Use **Export JSON** before you clear the browser, switch devices, or wipe the si
 ## Add to Home Screen
 
 On iPhone Safari, use **Share → Add to Home Screen**. The app has a standalone icon and name (**Tax-Free** / 免稅退稅). Icons and `manifest.webmanifest` use relative paths so this works under GitHub Pages at `/japan-tax-free-tracker/` as well as when you open the folder locally.
+
+The page uses `viewport-fit=cover` and a translucent status bar (`black-translucent`). Content, the settings gear and the tab bar are padded with `env(safe-area-inset-*)` so nothing sits under the Dynamic Island, the status bar, or the home indicator — including in landscape and in standalone Home Screen mode. After updating, refresh or delete-and-re-add the Home Screen icon if an old copy of the page is cached.
 
 ## Language and settings
 

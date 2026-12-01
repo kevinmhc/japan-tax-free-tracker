@@ -16,18 +16,25 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>免稅退稅紀錄</title>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <style>
-    /* Fallback tab bar if a stale stylesheet is ever used with this HTML. */
+    /* Fallback if a stale stylesheet is ever used with this HTML. */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+    }
     .tab-bar {
       position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: calc(12px + env(safe-area-inset-bottom));
+      left: max(16px, calc(var(--safe-left) + 16px));
+      right: max(16px, calc(var(--safe-right) + 16px));
+      bottom: max(12px, calc(var(--safe-bottom) + 12px));
       z-index: 40;
       display: flex;
-      width: calc(100% - 32px);
+      width: auto;
       max-width: 400px;
+      margin-inline: auto;
       padding: 6px;
       border-radius: 980px;
       background: rgba(255, 255, 255, 0.72);
@@ -49,7 +56,17 @@
       border-radius: 980px;
     }
     .tab-btn[aria-selected="true"] { color: #007AFF; background: rgba(255,255,255,0.55); }
-    .page { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+    .settings-btn {
+      position: fixed;
+      top: max(8px, calc(var(--safe-top) + 8px));
+      right: max(12px, calc(var(--safe-right) + 12px));
+    }
+    .page {
+      padding-top: max(52px, calc(var(--safe-top) + 52px));
+      padding-right: max(16px, calc(var(--safe-right) + 16px));
+      padding-bottom: calc(108px + var(--safe-bottom));
+      padding-left: max(16px, calc(var(--safe-left) + 16px));
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -354,10 +371,10 @@
     </div>
   </div>
 
-  <script src="i18n.js?v=5"></script>
-  <script src="operators-data.js?v=5"></script>
-  <script src="jsqr.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="i18n.js?v=6"></script>
+  <script src="operators-data.js?v=6"></script>
+  <script src="jsqr.js?v=6"></script>
+  <script src="app.js?v=6"></script>
   <script>
     /* Failsafe if a stale cached app.js has no tab handlers. */
     (function () {

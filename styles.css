@@ -39,7 +39,20 @@
     "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Hiragino Sans GB", sans-serif;
   --blur: 24px;
   --saturate: 180%;
+  /* Overridable so tests can simulate a Dynamic Island / home indicator. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   color-scheme: light dark;
+}
+
+/* Playwright / debug: force iPhone Pro-like insets when env() is unavailable. */
+html.simulate-safe-area {
+  --safe-top: 62px;
+  --safe-right: 0px;
+  --safe-bottom: 34px;
+  --safe-left: 0px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -90,7 +103,7 @@ html, body {
 }
 
 body {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: 0;
   position: relative;
   isolation: isolate;
 }
@@ -166,7 +179,10 @@ button { cursor: pointer; }
 .page {
   width: min(100%, var(--page));
   margin: 0 auto;
-  padding: 12px 16px calc(108px + env(safe-area-inset-bottom));
+  padding-top: max(52px, calc(var(--safe-top) + 52px));
+  padding-right: max(16px, calc(var(--safe-right) + 16px));
+  padding-bottom: calc(108px + var(--safe-bottom));
+  padding-left: max(16px, calc(var(--safe-left) + 16px));
 }
 
 .hero {
@@ -880,13 +896,14 @@ input[type="search"], input[type="url"], textarea {
 
 .tab-bar {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: max(16px, calc(var(--safe-left) + 16px));
+  right: max(16px, calc(var(--safe-right) + 16px));
+  bottom: max(12px, calc(var(--safe-bottom) + 12px));
   z-index: 40;
   display: flex;
-  width: calc(100% - 32px);
+  width: auto;
   max-width: 400px;
+  margin-inline: auto;
   padding: 6px;
   border-radius: 980px;
   background: var(--tab-glass);
@@ -953,7 +970,7 @@ input[type="search"], input[type="url"], textarea {
   max-height: min(94vh, 920px);
   overflow: auto;
   border-radius: 24px 24px 0 0;
-  padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  padding: 8px max(16px, calc(var(--safe-right) + 16px)) calc(20px + var(--safe-bottom)) max(16px, calc(var(--safe-left) + 16px));
   background: var(--glass-strong);
 }
 
@@ -1119,8 +1136,8 @@ button:focus-visible, .tab-btn:focus-visible, .btn-chip:focus-visible {
 /* Settings gear — compact, not a page header */
 .settings-btn {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
+  top: max(8px, calc(var(--safe-top) + 8px));
+  right: max(12px, calc(var(--safe-right) + 12px));
   z-index: 45;
   width: 44px;
   height: 44px;
@@ -1144,7 +1161,6 @@ button:focus-visible, .tab-btn:focus-visible, .btn-chip:focus-visible {
 #view-settings .section-head { margin-bottom: 8px; }
 #view-settings .section-head .section-label { margin: 0; }
 .gear-icon { display: block; }
-.page { padding-top: 52px; }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .settings-btn {
@@ -1154,3 +1170,12 @@ button:focus-visible, .tab-btn:focus-visible, .btn-chip:focus-visible {
 }
 
 .page:has(#view-settings:not([hidden])) .footer { display: none; }
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  /* Insets already come from --safe-* / env(safe-area-inset-*).
+     black-translucent draws under the status bar; padding keeps content clear. */
+}
