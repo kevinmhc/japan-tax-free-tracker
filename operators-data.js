@@ -907,13 +907,769 @@
     );
   }
 
-  /** Fallback renderer used if a stale app.js has no Operators tab code. */
-  function mountList() {
+
+  /* Structured shopper facts for matching, deadlines and estimates.
+   * Domains are only those that appear in the research sources (operator /
+   * store / official / industry pages). taxfree.jp and store FAQ hosts are
+   * not treated as refund-QR domains. Never guess an operator from a URL.
+   */
+  var AIRPORTS = [
+    { id: "narita", name: "Narita", nameZh: "成田", networks: ["cash-japan", "glory"], noteZh: "Glory 喺安檢前；Cash Japan 喺安檢後。", noteEn: "Glory is before security; Cash Japan is after security." },
+    { id: "haneda", name: "Haneda", nameZh: "羽田", networks: ["glory"], noteZh: "只有 T2／T3；T1 無現金退稅服務。", noteEn: "T2 and T3 only; Terminal 1 has no cash refund service." },
+    { id: "kansai", name: "Kansai", nameZh: "關西", networks: ["cash-japan"], noteZh: "", noteEn: "" },
+    { id: "chubu", name: "Chubu", nameZh: "中部／中部國際", networks: ["cash-japan"], noteZh: "", noteEn: "" },
+    { id: "new-chitose", name: "New Chitose", nameZh: "新千歲", networks: ["cash-japan"], noteZh: "", noteEn: "" },
+    { id: "fukuoka", name: "Fukuoka", nameZh: "福岡", networks: ["cash-japan"], noteZh: "", noteEn: "" },
+    { id: "naha", name: "Naha", nameZh: "那霸", networks: ["glory"], noteZh: "", noteEn: "" },
+    { id: "kobe", name: "Kobe", nameZh: "神戶", networks: ["cash-japan"], noteZh: "", noteEn: "" },
+    { id: "other", name: "Other", nameZh: "其他機場", networks: [], noteZh: "官方名單無 Cash Japan／Glory。", noteEn: "Not on the published Cash Japan or Glory lists." }
+  ];
+
+  var NETWORK_FEES = {
+    "cash-japan": {
+      model: "percent_of_remaining",
+      rate: 0.10,
+      labelZh: "Cash Japan：剩餘退稅額 10%",
+      labelEn: "Cash Japan: 10% of the remaining refund",
+      caveatZh: "條款話或有每筆上下限，但無寫日圓金額。",
+      caveatEn: "Terms say a per-transaction min/max may apply, but yen amounts are not stated."
+    },
+    "glory": {
+      model: "percent_of_pretax",
+      rate: 0.011,
+      labelZh: "Glory：未稅價 1.1%（含稅）",
+      labelEn: "Glory: 1.1% (tax incl.) of the pre-tax price",
+      caveatZh: "條款亦允許用另一個未公布嘅計算方式。",
+      caveatEn: "The terms also allow an unstated alternative rate."
+    }
+  };
+
+  var OPERATOR_META = {
+    "j-taxrefund": {
+      purchaseName: "J-TaxRefund",
+      domains: ["j-taxrefund.com", "j-taxfree.jp"],
+      registerUrl: "https://j-taxrefund.com/",
+      deadline: { kind: "from_day_after_purchase", days: 180 },
+      cashNetworks: ["cash-japan", "glory"],
+      cashSupported: "yes",
+      chips: { account: "要開戶", cash: "可退現金", cardFee: "由店舖定", cashFee: "再加網絡費", cvv: "要 3-D Secure" },
+      fees: {
+        known: false,
+        model: "set_by_shop",
+        labelZh: "手續費由店舖定，無劃一比率。",
+        labelEn: "The fee is set by the shop; no single rate.",
+        storeOverrides: [
+          { id: "uniqlo", match: "uniqlo", model: "percent_of_tax", rate: 0.10, approx: true, name: "UNIQLO", labelZh: "UNIQLO：約退稅額 10%", labelEn: "UNIQLO: about 10% of the refund" }
+        ]
+      }
+    },
+    "global-blue": {
+      purchaseName: "Global Blue",
+      domains: ["globalblue.com"],
+      registerUrl: "https://www.globalblue.com/customer-services",
+      deadline: null,
+      cashNetworks: ["cash-japan"],
+      cashSupported: "yes",
+      chips: { account: "櫃位或 App", cash: "Cash Japan", cardFee: "由店舖定", cashFee: "再加 10%", cvv: "未確認" },
+      fees: {
+        known: false,
+        model: "set_by_shop",
+        labelZh: "每間舖自己定，無劃一 Global Blue 比率。",
+        labelEn: "Set per shop; no single Global Blue rate.",
+        storeOverrides: [
+          { id: "takashimaya", match: "takashimaya", model: "percent_of_tax_tier", rate: 0.23, rateHighValue: 0.21, thresholdPretax: 1000000, name: "Takashimaya", labelZh: "高島屋：稅額 23%（未稅滿 ¥1M 就 21%）", labelEn: "Takashimaya: 23% of the tax (21% if pre-tax ≥ ¥1M)" },
+          { id: "daimaru", match: "daimaru", model: "percent_of_pretax_upto", rate: 0.023, name: "Daimaru Shinsaibashi", labelZh: "大丸心齋橋：未稅價唔多過 2.3%（店舖有寫費用；頁面無寫係 Global Blue）", labelEn: "Daimaru Shinsaibashi: up to 2.3% of pre-tax (store-stated fee; operator not named on that page)" }
+        ]
+      }
+    },
+    "pie-vat": {
+      purchaseName: "PIE VAT",
+      domains: ["pievat.com", "help.pievat.com"],
+      registerUrl: "https://pievat.com/tourists/japan",
+      deadline: { kind: "on_purchase_date" },
+      cashNetworks: [],
+      cashSupported: "no",
+      chips: { account: "要 App", cash: "唔得現金", cardFee: "未稅 1.5–3.36%", cashFee: "唔適用", cvv: "未確認" },
+      fees: {
+        known: true,
+        model: "compound_percent_of_pretax",
+        rateMin: 0.015,
+        rateMax: 0.03,
+        extraMin: 0.0028,
+        extraMax: 0.0036,
+        labelZh: "服務費未稅價 1.5%–3.0%，另加提領費 0.28%–0.36%，一齊從退稅額扣。",
+        labelEn: "Service fee 1.5%–3.0% of pre-tax plus a withdrawal fee of 0.28%–0.36%, both deducted from the refund."
+      }
+    },
+    "jprefund": {
+      purchaseName: "JPrefund",
+      domains: ["jprefund.com", "jprefund.jp"],
+      registerUrl: "https://jprefund.com/",
+      deadline: { kind: "from_purchase", days: 200 },
+      cashNetworks: ["cash-japan", "glory"],
+      cashSupported: "yes",
+      chips: { account: "要開戶", cash: "可退現金", cardFee: "未確認", cashFee: "再加網絡費", cvv: "未確認" },
+      fees: {
+        known: false,
+        model: "unknown",
+        labelZh: "會扣處理費同匯款費，公開頁面無寫比率。",
+        labelEn: "Processing and remittance fees are deducted; exact percentages are not on the public pages."
+      }
+    },
+    "gtf-planet": {
+      purchaseName: "GTF-Planet",
+      domains: ["gtf-planet.co.jp", "jpsmart.gtfetrs.com", "global-taxfree.jp"],
+      registerUrl: "https://jpsmart.gtfetrs.com/en",
+      deadline: null,
+      cashNetworks: ["glory"],
+      cashSupported: "yes",
+      chips: { account: "網站登記", cash: "Glory 現金機", cardFee: "未確認", cashFee: "再加 Glory 費", cvv: "未確認" },
+      fees: {
+        known: false,
+        model: "unknown",
+        labelZh: "有退稅手續費，官方 FAQ 無寫金額。",
+        labelEn: "A refund processing fee applies; the amount is not stated."
+      }
+    },
+    "tourego": {
+      purchaseName: "Tourego",
+      domains: ["tourego.com", "getarrivo.co"],
+      registerUrl: "https://getarrivo.co/ja",
+      deadline: null,
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: "用手機／App", cash: "未確認", cardFee: "未稅 1.5%", cashFee: "未確認", cvv: "未確認" },
+      fees: {
+        known: true,
+        model: "percent_of_pretax",
+        rate: 0.015,
+        labelZh: "原則上旅客付未稅銷售額 1.5%；亦可由店舖代付。",
+        labelEn: "In principle the tourist pays 1.5% of the tax-free sales amount; a merchant-pay option exists."
+      }
+    },
+    "japanrefund": {
+      purchaseName: "JapanRefund",
+      domains: ["refund.jptaxfree.net"],
+      registerUrl: "https://refund.jptaxfree.net/",
+      deadline: null,
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: "要開戶", cash: "未確認", cardFee: "未確認", cashFee: "未確認", cvv: "未確認" },
+      fees: {
+        known: false,
+        model: "unknown",
+        labelZh: "費用因店舖同方法而異，以登記畫面為準。",
+        labelEn: "Fees vary by shop and method; check the details shown during registration."
+      }
+    },
+    "wamazing": {
+      purchaseName: "WAmazing",
+      domains: ["wamazing.com"],
+      registerUrl: "https://www.wamazing.com/kaimono/how-to-shop",
+      deadline: null,
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: "要開戶", cash: "未確認", cardFee: "稅額 20%（最低¥300）", cashFee: "未確認", cvv: "官方唔使 CVC" },
+      fees: {
+        known: true,
+        model: "percent_of_tax_min",
+        rate: 0.20,
+        minYen: 300,
+        labelZh: "退稅額 20%，最低 ¥300。",
+        labelEn: "20% of the tax-free refund amount, minimum ¥300."
+      }
+    },
+    "intaxfree": {
+      purchaseName: "InTaxFree",
+      domains: ["intapay-payment.intasect.com"],
+      registerUrl: "https://intapay-payment.intasect.com/intaxfree-refund",
+      deadline: null,
+      cashNetworks: ["cash-japan", "glory"],
+      cashSupported: "yes",
+      chips: { account: "未確認", cash: "可退現金", cardFee: "未確認", cashFee: "再加網絡費", cvv: "未確認" },
+      fees: {
+        known: false,
+        model: "unknown",
+        labelZh: "未找到旅客收費表。",
+        labelEn: "No shopper fee table found."
+      }
+    },
+    "samurai-tax": {
+      purchaseName: "SAMURAI TAX",
+      domains: ["samurai-tax.com", "digitalwallet.co.jp"],
+      registerUrl: "https://samurai-tax.com/refund",
+      deadline: null,
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: "店舖留電郵", cash: "可現金領取", cardFee: "€1 + 0–5%", cashFee: "未確認", cvv: "未確認" },
+      fees: {
+        known: true,
+        partial: true,
+        model: "percent_of_tax_range_plus_eur",
+        rateMin: 0,
+        rateMax: 0.05,
+        extraEur: 1,
+        labelZh: "Digital Wallet 海外匯款費：日圓匯款額 0%–5%，另加 €1（唔換算日圓，以免估匯率）。",
+        labelEn: "Digital Wallet overseas remittance: 0%–5% of the yen amount plus €1 (yen value not estimated; no FX rate invented)."
+      }
+    },
+    "ocean": {
+      purchaseName: "Ocean",
+      domains: ["ocean.inc", "app.ocean.inc", "service.ocean.inc", "support.ocean.inc"],
+      registerUrl: "https://app.ocean.inc/auth/login",
+      deadline: null,
+      cashNetworks: [],
+      cashSupported: "no",
+      chips: { account: "要開戶", cash: "唔得現金", cardFee: "未稅約 1–3%", cashFee: "唔適用", cvv: "卡要有安全碼" },
+      fees: {
+        known: true,
+        partial: true,
+        model: "percent_of_pretax_range",
+        rateMin: 0.01,
+        rateMax: 0.03,
+        labelZh: "處理費約未稅價 1%–3%，另加第三方提領費（比率未寫明，估唔到）。",
+        labelEn: "Processing fee about 1%–3% of pre-tax, plus a third-party withdrawal fee (rate not stated, not estimated)."
+      }
+    },
+    "cash-japan": {
+      purchaseName: null,
+      domains: ["cashjapan.com"],
+      registerUrl: "https://www.cashjapan.com/get-your-refund/",
+      deadline: null,
+      cashNetworks: ["cash-japan"],
+      cashSupported: "yes",
+      chips: { account: "唔使開戶", cash: "機場現金", cardFee: "唔適用", cashFee: "退稅額 10%", cvv: "唔適用" },
+      fees: { known: true, model: "network_only", network: "cash-japan", labelZh: "Cash Japan 收剩餘退稅額 10%。", labelEn: "Cash Japan takes 10% of the remaining refund." }
+    },
+    "glory": {
+      purchaseName: null,
+      domains: ["glory.co.jp"],
+      registerUrl: "https://www.glory.co.jp/selftaxrefund/en/",
+      deadline: null,
+      cashNetworks: ["glory"],
+      cashSupported: "yes",
+      chips: { account: "唔使開戶", cash: "機場現金機", cardFee: "唔適用", cashFee: "未稅 1.1%", cvv: "唔適用" },
+      fees: { known: true, model: "network_only", network: "glory", labelZh: "Glory 機台費為未稅價 1.1%（或另一未公布算法）。", labelEn: "Glory machine fee is 1.1% of the pre-tax price (or an unstated alternative)." }
+    }
+  };
+
+  /* Store-confirmed PPIH fee (operator itself is unconfirmed). */
+  var STORE_OPERATORS = {
+    "Don Quijote/PPIH": {
+      purchaseName: "Don Quijote/PPIH",
+      domains: [],
+      registerUrl: "https://www.ppihgroup.com/qrcode/contact_us/",
+      deadline: { kind: "from_purchase", days: 180 },
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: "要登記", cash: "可機場領現", cardFee: "PPIH 唔收", cashFee: "網絡費未確認", cvv: "未確認" },
+      fees: {
+        known: true,
+        model: "none",
+        rate: 0,
+        labelZh: "PPIH 本身唔收退稅手續費；機場現金仍可能有網絡費。合作業者未由店舖官方確認，所以唔套用 Cash Japan／Glory 名單。",
+        labelEn: "PPIH charges no refund fee of its own; airport cash may still carry a network fee. The operator is unconfirmed, so Cash Japan / Glory lists are not applied."
+      }
+    }
+  };
+
+  function normalizeHost(host) {
+    if (!host) return "";
+    return String(host).trim().toLowerCase().replace(/^\.+/, "").replace(/^www\./, "");
+  }
+
+  function hostFromText(text) {
+    if (text == null) return "";
+    var raw = String(text).trim();
+    if (!raw) return "";
+    var candidates = [raw];
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) candidates.push("https://" + raw);
+    var i, u;
+    for (i = 0; i < candidates.length; i++) {
+      try {
+        u = new URL(candidates[i]);
+        if (u.hostname) return normalizeHost(u.hostname);
+      } catch (err) {}
+    }
+    var m = raw.match(/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i);
+    return m ? normalizeHost(m[1]) : "";
+  }
+
+  function hostMatchesDomain(host, domain) {
+    var h = normalizeHost(host);
+    var d = normalizeHost(domain);
+    if (!h || !d) return false;
+    return h === d || h.slice(-(d.length + 1)) === "." + d;
+  }
+
+  /** Match a decoded QR URL to at most one operator. Never guess. */
+  function matchOperatorFromUrl(text) {
+    var host = hostFromText(text);
+    if (!host) return { match: false, reason: "invalid", host: "" };
+    var hits = [];
+    var id, meta, i, domains;
+    for (id in OPERATOR_META) {
+      if (!Object.prototype.hasOwnProperty.call(OPERATOR_META, id)) continue;
+      meta = OPERATOR_META[id];
+      domains = meta.domains || [];
+      for (i = 0; i < domains.length; i++) {
+        if (hostMatchesDomain(host, domains[i])) {
+          hits.push(id);
+          break;
+        }
+      }
+    }
+    if (hits.length === 1) {
+      meta = OPERATOR_META[hits[0]];
+      return {
+        match: true,
+        id: hits[0],
+        purchaseName: meta.purchaseName || "",
+        kind: (function () {
+          for (var k = 0; k < OPERATORS_COMPARISON.length; k++) {
+            if (OPERATORS_COMPARISON[k].id === hits[0]) return OPERATORS_COMPARISON[k].kind;
+          }
+          return "operator";
+        })(),
+        host: host,
+        registerUrl: meta.registerUrl || ""
+      };
+    }
+    return { match: false, reason: hits.length ? "ambiguous" : "unrecognised", host: host, ids: hits };
+  }
+
+  function metaByPurchaseName(name) {
+    if (!name) return null;
+    if (STORE_OPERATORS[name]) return STORE_OPERATORS[name];
+    var id;
+    for (id in OPERATOR_META) {
+      if (OPERATOR_META[id].purchaseName === name) return OPERATOR_META[id];
+    }
+    return null;
+  }
+
+  function metaById(id) {
+    return OPERATOR_META[id] || STORE_OPERATORS[id] || null;
+  }
+
+  function shopMatchesOverride(shop, override) {
+    if (!shop || !override || !override.match) return false;
+    return String(shop).toLowerCase().indexOf(String(override.match).toLowerCase()) !== -1;
+  }
+
+  function registrationDeadline(purchaseDate, purchaseName) {
+    var meta = metaByPurchaseName(purchaseName);
+    if (!meta || !meta.deadline || !purchaseDate) return "";
+    var rule = meta.deadline;
+    if (rule.kind === "on_purchase_date") return purchaseDate;
+    if (rule.kind === "from_day_after_purchase" && rule.days) {
+      return addDaysLocal(purchaseDate, rule.days);
+    }
+    if (rule.kind === "from_purchase" && rule.days) {
+      return addDaysLocal(purchaseDate, rule.days);
+    }
+    return "";
+  }
+
+  function addDaysLocal(iso, days) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+    if (!m) return "";
+    var dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (dt.getFullYear() !== Number(m[1]) || dt.getMonth() !== Number(m[2]) - 1 || dt.getDate() !== Number(m[3])) return "";
+    dt.setDate(dt.getDate() + days);
+    var y = dt.getFullYear();
+    var mo = String(dt.getMonth() + 1).padStart(2, "0");
+    var d = String(dt.getDate()).padStart(2, "0");
+    return y + "-" + mo + "-" + d;
+  }
+
+  function yenRound(n) {
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.round(n);
+  }
+
+  function pretaxOf(p) {
+    var amount = Number(p.amount) || 0;
+    var tax = Number(p.tax) || 0;
+    var pre = amount - tax;
+    return pre > 0 ? pre : 0;
+  }
+
+  function feeFromModel(model, p, tax, pre) {
+    var min = 0;
+    var max = 0;
+    if (!model) return { known: false, min: 0, max: 0 };
+    if (model.model === "none") return { known: true, min: 0, max: 0, approx: false, labelZh: model.labelZh, labelEn: model.labelEn };
+    if (model.model === "percent_of_tax" && model.rate != null) {
+      min = max = yenRound(tax * model.rate);
+    } else if (model.model === "percent_of_tax_tier") {
+      var rate = pre >= (model.thresholdPretax || Infinity) ? model.rateHighValue : model.rate;
+      min = max = yenRound(tax * rate);
+    } else if (model.model === "percent_of_pretax" && model.rate != null) {
+      min = max = yenRound(pre * model.rate);
+    } else if (model.model === "percent_of_pretax_upto" && model.rate != null) {
+      min = 0;
+      max = yenRound(pre * model.rate);
+    } else if (model.model === "percent_of_tax_min") {
+      min = max = Math.max(yenRound(tax * model.rate), model.minYen || 0);
+    } else if (model.model === "compound_percent_of_pretax") {
+      min = yenRound(pre * model.rateMin) + yenRound(pre * model.extraMin);
+      max = yenRound(pre * model.rateMax) + yenRound(pre * model.extraMax);
+    } else if (model.model === "percent_of_pretax_range") {
+      min = yenRound(pre * model.rateMin);
+      max = yenRound(pre * model.rateMax);
+    } else if (model.model === "percent_of_tax_range_plus_eur") {
+      min = yenRound(tax * model.rateMin);
+      max = yenRound(tax * model.rateMax);
+    } else if (model.model === "set_by_shop" || model.model === "unknown") {
+      return { known: false, min: 0, max: 0, labelZh: model.labelZh, labelEn: model.labelEn, partial: !!model.partial };
+    } else {
+      return { known: false, min: 0, max: 0 };
+    }
+    if (max < min) max = min;
+    return {
+      known: true,
+      min: min,
+      max: max,
+      approx: !!model.approx,
+      partial: !!model.partial,
+      extraEur: model.extraEur || 0,
+      labelZh: model.labelZh,
+      labelEn: model.labelEn
+    };
+  }
+
+  function operatorFeeForPurchase(p) {
+    var tax = Number(p.tax) || 0;
+    var pre = pretaxOf(p);
+    var meta = metaByPurchaseName(p.operator);
+    if (!meta || !meta.fees) {
+      return { known: false, min: 0, max: 0, labelZh: "費用未確認／估計", labelEn: "Fee unknown / estimate" };
+    }
+    var fees = meta.fees;
+    var overrides = fees.storeOverrides || [];
+    var i, ov, applied;
+    for (i = 0; i < overrides.length; i++) {
+      if (shopMatchesOverride(p.shop, overrides[i])) {
+        applied = feeFromModel(overrides[i], p, tax, pre);
+        applied.override = overrides[i].name;
+        applied.labelZh = overrides[i].labelZh;
+        applied.labelEn = overrides[i].labelEn;
+        applied.approx = applied.approx || !!overrides[i].approx;
+        return applied;
+      }
+    }
+    return feeFromModel(fees, p, tax, pre);
+  }
+
+  function networkFeeYen(networkId, remainingMin, remainingMax, pretax) {
+    var spec = NETWORK_FEES[networkId];
+    if (!spec) return { known: false, min: 0, max: 0 };
+    if (spec.model === "percent_of_remaining") {
+      return { known: true, min: yenRound(remainingMin * spec.rate), max: yenRound(remainingMax * spec.rate), labelZh: spec.labelZh, labelEn: spec.labelEn, caveatZh: spec.caveatZh, caveatEn: spec.caveatEn };
+    }
+    if (spec.model === "percent_of_pretax") {
+      var v = yenRound(pretax * spec.rate);
+      return { known: true, min: v, max: v, labelZh: spec.labelZh, labelEn: spec.labelEn, caveatZh: spec.caveatZh, caveatEn: spec.caveatEn, partial: true };
+    }
+    return { known: false, min: 0, max: 0 };
+  }
+
+  function networksForAirport(airportId) {
+    var i;
+    for (i = 0; i < AIRPORTS.length; i++) {
+      if (AIRPORTS[i].id === airportId) return AIRPORTS[i].networks.slice();
+    }
+    return [];
+  }
+
+  function airportById(airportId) {
+    var i;
+    for (i = 0; i < AIRPORTS.length; i++) {
+      if (AIRPORTS[i].id === airportId) return AIRPORTS[i];
+    }
+    return null;
+  }
+
+  /**
+   * Estimate net refund in yen. Does not invent missing fees.
+   * opts.method: "card" | "cash" | "other" overrides the purchase method.
+   * opts.airport: checklist airport id, used only for cash network fees.
+   * Manual feePercent (on the tax amount) replaces the operator/shop fee only.
+   */
+  function estimateNetRefund(p, opts) {
+    opts = opts || {};
+    var tax = Number(p.tax) || 0;
+    var pre = pretaxOf(p);
+    var method = opts.method || p.refundMethod || "card";
+    if (method !== "cash" && method !== "other") method = "card";
+    var notes = [];
+    var feeMin = 0;
+    var feeMax = 0;
+    var known = true;
+    var partial = false;
+    var approx = false;
+    var extraEur = 0;
+
+    var manual = p.feePercent;
+    if (manual === "" || manual === null || manual === undefined) manual = null;
+    else {
+      manual = Number(manual);
+      if (!Number.isFinite(manual) || manual < 0) manual = null;
+    }
+
+    var opFee;
+    if (manual != null) {
+      opFee = { known: true, min: yenRound(tax * (manual / 100)), max: yenRound(tax * (manual / 100)), labelZh: "手動手續費 " + manual + "%（以稅額計）", labelEn: "Manual fee " + manual + "% of the tax" };
+    } else {
+      opFee = operatorFeeForPurchase(p);
+    }
+    if (!opFee.known) {
+      known = false;
+      notes.push({ zh: opFee.labelZh || "費用未確認／估計", en: opFee.labelEn || "Fee unknown / estimate" });
+    } else {
+      feeMin += opFee.min;
+      feeMax += opFee.max;
+      if (opFee.labelZh) notes.push({ zh: opFee.labelZh, en: opFee.labelEn || "" });
+      approx = approx || !!opFee.approx;
+      partial = partial || !!opFee.partial;
+      extraEur += opFee.extraEur || 0;
+    }
+
+    var cashNote = null;
+    var meta = metaByPurchaseName(p.operator);
+    if (method === "cash") {
+      if (!meta || meta.cashSupported === "no") {
+        cashNote = { zh: "呢個業者官方列明唔支援機場現金。", en: "This operator’s official material does not support airport cash." };
+        known = false;
+      } else if (meta.cashSupported === "unconfirmed" || !meta.cashNetworks || !meta.cashNetworks.length) {
+        cashNote = { zh: "機場現金是否適用未確認，所以現金網絡費估唔到。", en: "Airport cash is unconfirmed, so a network fee cannot be estimated." };
+        known = false;
+      } else {
+        var candidates = meta.cashNetworks.slice();
+        var airportId = opts.airport || opts.airportId || "";
+        var atAirport = airportId ? networksForAirport(airportId) : null;
+        if (atAirport) {
+          candidates = candidates.filter(function (n) { return atAirport.indexOf(n) !== -1; });
+          if (!candidates.length) {
+            cashNote = { zh: "呢個機場嘅公開名單，冇呢個業者可用嘅現金網絡。", en: "This airport’s published lists have no cash network that pays this operator." };
+            known = false;
+          }
+        }
+        if (candidates.length) {
+          var remainingMin = Math.max(0, tax - (opFee.known ? opFee.max : 0));
+          var remainingMax = Math.max(0, tax - (opFee.known ? opFee.min : 0));
+          if (!opFee.known) {
+            notes.push({ zh: "業者手續費未確認，現金網絡費亦無法準確估計。", en: "The operator fee is unknown, so the cash-network fee cannot be estimated accurately." });
+            known = false;
+          } else {
+            var nMin = Infinity;
+            var nMax = 0;
+            var ni, nf;
+            for (ni = 0; ni < candidates.length; ni++) {
+              nf = networkFeeYen(candidates[ni], remainingMin, remainingMax, pre);
+              if (!nf.known) continue;
+              if (nf.min < nMin) nMin = nf.min;
+              if (nf.max > nMax) nMax = nf.max;
+              notes.push({ zh: nf.labelZh, en: nf.labelEn });
+              if (nf.caveatZh) notes.push({ zh: nf.caveatZh, en: nf.caveatEn || "" });
+              partial = partial || !!nf.partial;
+            }
+            if (nMin !== Infinity) {
+              feeMin += nMin;
+              feeMax += nMax;
+            }
+          }
+        }
+      }
+      if (cashNote) notes.push(cashNote);
+    }
+
+    if (extraEur) {
+      partial = true;
+      notes.push({ zh: "另加 €" + extraEur + "（冇換算日圓）。", en: "Plus €" + extraEur + " (not converted to yen)." });
+    }
+
+    var netMin = Math.max(0, tax - feeMax);
+    var netMax = Math.max(0, tax - feeMin);
+    if (netMax < netMin) netMax = netMin;
+    return {
+      known: known,
+      partial: partial,
+      approx: approx,
+      method: method,
+      feeMin: feeMin,
+      feeMax: feeMax,
+      netMin: known ? netMin : null,
+      netMax: known ? netMax : null,
+      tax: tax,
+      extraEur: extraEur,
+      notes: notes,
+      labelZh: known ? (partial || approx ? "估計（部分未確認）" : "估計") : "費用未確認／估計",
+      labelEn: known ? (partial || approx ? "Estimate (partly unconfirmed)" : "Estimate") : "Fee unknown / estimate"
+    };
+  }
+
+  function formatNetLabel(est) {
+    if (!est || !est.known || est.netMin == null) return { zh: "費用未確認／估計", en: "Fee unknown / estimate" };
+    var a = "¥" + Number(est.netMin).toLocaleString("en-US");
+    var b = "¥" + Number(est.netMax).toLocaleString("en-US");
+    var range = est.netMin === est.netMax ? a : a + "–" + b;
+    return { zh: range + " " + est.labelZh, en: range + " " + est.labelEn };
+  }
+
+  function sumEstimates(purchases, method, airport) {
+    var i, est, known = 0, unknown = 0, min = 0, max = 0, partial = false, approx = false;
+    for (i = 0; i < purchases.length; i++) {
+      est = estimateNetRefund(purchases[i], { method: method, airport: airport });
+      if (!est.known || est.netMin == null) {
+        unknown += 1;
+      } else {
+        known += 1;
+        min += est.netMin;
+        max += est.netMax;
+        partial = partial || est.partial;
+        approx = approx || est.approx;
+      }
+    }
+    return { knownCount: known, unknownCount: unknown, netMin: min, netMax: max, partial: partial, approx: approx, method: method };
+  }
+
+
+
+  function metaChipsFor(op) {
+    var meta = OPERATOR_META[op.id] || STORE_OPERATORS[op.id] || null;
+    if (meta && meta.chips) return meta.chips;
+    function shortVal(field, fallback) {
+      if (!field) return fallback || "未確認";
+      if (field.value === "yes") return "可以";
+      if (field.value === "no") return "唔得";
+      var zh = field.zh || "";
+      if (zh.length <= 16) return zh || fallback || "未確認";
+      return (zh.slice(0, 14) + "…") || fallback || "未確認";
+    }
+    return {
+      account: shortVal(op.account, "未確認"),
+      cash: shortVal(op.cash, "未確認"),
+      cardFee: shortVal(op.feeCard, "未確認"),
+      cashFee: shortVal(op.feeCash, "未確認"),
+      cvv: shortVal(op.cvv, "未確認")
+    };
+  }
+
+  function chipTone(value) {
+    var v = String(value || "");
+    if (/未確認|Unconfirmed|唔適用|唔得/.test(v)) return " is-muted";
+    if (/可以|可退|唔使|PPIH 唔收|官方唔使/.test(v)) return " is-ok";
+    return "";
+  }
+
+  function renderChips(op) {
+    var chips = metaChipsFor(op);
+    var items = [
+      { key: "account", en: "Account", zh: "開戶", value: chips.account },
+      { key: "cash", en: "Cash", zh: "現金", value: chips.cash },
+      { key: "cardFee", en: "Card fee", zh: "卡費", value: chips.cardFee },
+      { key: "cashFee", en: "Cash fee", zh: "現金費", value: chips.cashFee },
+      { key: "cvv", en: "CVV", zh: "CVV", value: chips.cvv }
+    ];
+    return '<ul class="op-chips">' + items.map(function (item) {
+      return (
+        '<li class="op-chip' + chipTone(item.value) + '" data-chip="' + escapeText(item.key) + '">' +
+        '<span class="op-chip-label">' + escapeText(item.en) +
+        '<small>' + escapeText(item.zh) + "</small></span>" +
+        '<span class="op-chip-value">' + escapeText(item.value) + "</span></li>"
+      );
+    }).join("") + "</ul>";
+  }
+
+  function renderOperatorCard(op) {
+    var kindZh = op.kind === "network" ? "機場現金網絡" : "退稅業者";
+    var kindEn = op.kind === "network" ? "Airport cash network" : "Refund operator";
+    var links = (op.sources || []).map(function (s) {
+      return '<a href="' + escapeText(s.url) + '" target="_blank" rel="noopener noreferrer">' + escapeText(s.label) + "</a>";
+    }).join("");
+    return (
+      '<li class="operator-card" id="operator-card-' + escapeText(op.id) + '" data-id="' + escapeText(op.id) + '">' +
+      '<div class="operator-card-head"><p class="operator-kicker">' + escapeText(kindZh) + " · " + escapeText(kindEn) + "</p>" +
+      "<h3>" + escapeText(op.nameZh || op.name) + "</h3>" +
+      (op.company ? '<p class="operator-company">' + escapeText(op.company) + "</p>" : "") +
+      "</div>" +
+      renderChips(op) +
+      '<details class="op-details">' +
+      "<summary>詳細資料 <span>Details</span></summary>" +
+      '<div class="op-details-body">' +
+      renderField("使唔使開戶", "Account", op.account) +
+      renderField("可唔可以退現金", "Cash", op.cash) +
+      renderField("手續費", "Fee", op.feeGeneral) +
+      renderField("信用卡手續費", "Card fee", op.feeCard) +
+      renderField("現金手續費", "Cash fee", op.feeCash) +
+      renderField("需唔需要 CVV", "CVV", op.cvv) +
+      renderField("其他退款方式", "Methods", op.methods) +
+      renderField("登記期限", "Deadline", op.deadline) +
+      renderField("已知店舖", "Known stores", op.stores) +
+      '<div class="op-row"><div class="op-row-label">來源連結<small>Sources</small></div>' +
+      '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div>" +
+      "</div></details></li>"
+    );
+  }
+
+  function fillJumpSelect() {
     if (typeof document === "undefined") return;
+    var sel = document.getElementById("op-jump");
+    if (!sel) return;
+    var current = sel.value || "";
+    var html = '<option value=\"\">全部 All</option>';
+    var operators = [];
+    var networks = [];
+    OPERATORS_COMPARISON.forEach(function (op) {
+      if (op.kind === "network") networks.push(op);
+      else operators.push(op);
+    });
+    function opts(list) {
+      return list.map(function (op) {
+        return '<option value="' + escapeText(op.id) + '">' + escapeText((op.nameZh || op.name) + (op.company ? " · " + op.company : "")) + "</option>";
+      }).join("");
+    }
+    html += '<optgroup label="退稅業者 Operators">' + opts(operators) + "</optgroup>";
+    html += '<optgroup label="機場現金網絡 Networks">' + opts(networks) + "</optgroup>";
+    sel.innerHTML = html;
+    if (current) sel.value = current;
+    if (!sel.value) sel.value = current && current === sel.value ? current : "";
+  }
+
+  function bindOperatorControls() {
+    if (typeof document === "undefined") return;
+    var root = document.getElementById("view-operators");
+    if (!root || root.getAttribute("data-op-bound") === "1") return;
+    root.setAttribute("data-op-bound", "1");
+    var search = document.getElementById("op-search");
+    if (search) search.addEventListener("input", function () { mountList(); });
+    var jump = document.getElementById("op-jump");
+    if (jump) jump.addEventListener("change", function () { mountList({ scroll: true }); });
+    root.addEventListener("click", function (ev) {
+      var btn = ev.target.closest(".op-filter");
+      if (!btn) return;
+      var buttons = root.querySelectorAll(".op-filter");
+      for (var i = 0; i < buttons.length; i++) {
+        var on = buttons[i] === btn;
+        buttons[i].classList.toggle("is-on", on);
+        buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      mountList();
+    });
+  }
+
+  /** Render the Operators list. Honours search, chip filters, and the jump <select>. */
+  function mountList(opts) {
+    if (typeof document === "undefined") return;
+    opts = opts || {};
+    bindOperatorControls();
+    fillJumpSelect();
     var listEl = document.getElementById("operator-list");
     var emptyEl = document.getElementById("op-empty");
     var researchedEl = document.getElementById("op-researched");
-    if (researchedEl && !researchedEl.textContent) {
+    if (researchedEl) {
       researchedEl.textContent =
         "資料查核日期 Last researched：" + RESEARCHED_ON_LABEL_ZH + " / " + RESEARCHED_ON_LABEL_EN;
     }
@@ -922,9 +1678,12 @@
     var search = document.getElementById("op-search");
     if (search) query = search.value;
     var filter = "all";
-    var on = document.querySelector(".op-filter[aria-pressed='true'], .op-filter.is-on");
+    var on = document.querySelector("#view-operators .op-filter[aria-pressed='true'], #view-operators .op-filter.is-on, .op-filter[aria-pressed='true'], .op-filter.is-on");
     if (on) filter = on.getAttribute("data-filter") || "all";
+    var jumpEl = document.getElementById("op-jump");
+    var jump = jumpEl ? (jumpEl.value || "") : "";
     var list = filterOperators(OPERATORS_COMPARISON, query).filter(function (op) {
+      if (jump && op.id !== jump) return false;
       if (filter === "network") return op.kind === "network";
       if (filter === "cash-yes") return op.cash && op.cash.value === "yes";
       if (filter === "account-yes") {
@@ -932,32 +1691,14 @@
       }
       return true;
     });
-    listEl.innerHTML = list.map(function (op) {
-      var kindZh = op.kind === "network" ? "機場現金網絡" : "退稅業者";
-      var kindEn = op.kind === "network" ? "Airport cash network" : "Refund operator";
-      var links = (op.sources || []).map(function (s) {
-        return '<a href="' + escapeText(s.url) + '" target="_blank" rel="noopener noreferrer">' + escapeText(s.label) + "</a>";
-      }).join("");
-      return (
-        '<li class="operator-card" data-id="' + escapeText(op.id) + '">' +
-        '<div class="operator-card-head"><p class="operator-kicker">' + escapeText(kindZh) + " · " + escapeText(kindEn) + "</p>" +
-        "<h3>" + escapeText(op.nameZh || op.name) + "</h3>" +
-        (op.company ? '<p class="operator-company">' + escapeText(op.company) + "</p>" : "") +
-        "</div>" +
-        renderField("使唔使開戶", "Account", op.account) +
-        renderField("可唔可以退現金", "Cash", op.cash) +
-        renderField("手續費", "Fee", op.feeGeneral) +
-        renderField("信用卡手續費", "Card fee", op.feeCard) +
-        renderField("現金手續費", "Cash fee", op.feeCash) +
-        renderField("需唔需要 CVV", "CVV", op.cvv) +
-        renderField("其他退款方式", "Methods", op.methods) +
-        renderField("登記期限", "Deadline", op.deadline) +
-        renderField("已知店舖", "Known stores", op.stores) +
-        '<div class="op-row"><div class="op-row-label">來源連結<small>Sources</small></div>' +
-        '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div></li>"
-      );
-    }).join("");
+    listEl.innerHTML = list.map(renderOperatorCard).join("");
     if (emptyEl) emptyEl.hidden = list.length > 0;
+    if (opts.scroll && list.length === 1) {
+      var card = document.getElementById("operator-card-" + list[0].id);
+      if (card && typeof card.scrollIntoView === "function") {
+        card.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    }
   }
 
   var API = {
@@ -966,8 +1707,23 @@
     RESEARCHED_ON_LABEL_EN: RESEARCHED_ON_LABEL_EN,
     SRC: SRC,
     OPERATORS_COMPARISON: OPERATORS_COMPARISON,
+    OPERATOR_META: OPERATOR_META,
+    STORE_OPERATORS: STORE_OPERATORS,
+    AIRPORTS: AIRPORTS,
+    NETWORK_FEES: NETWORK_FEES,
     filterOperators: filterOperators,
-    mountList: mountList
+    mountList: mountList,
+    matchOperatorFromUrl: matchOperatorFromUrl,
+    hostFromText: hostFromText,
+    metaByPurchaseName: metaByPurchaseName,
+    metaById: metaById,
+    registrationDeadline: registrationDeadline,
+    estimateNetRefund: estimateNetRefund,
+    operatorFeeForPurchase: operatorFeeForPurchase,
+    formatNetLabel: formatNetLabel,
+    sumEstimates: sumEstimates,
+    networksForAirport: networksForAirport,
+    airportById: airportById
   };
 
   if (typeof module !== "undefined" && module.exports) {
