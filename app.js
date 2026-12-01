@@ -613,6 +613,7 @@
       }
     }
   }
+  API.setTab = setTab;
 
   function escapeHtml(s) {
     return String(s)

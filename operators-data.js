@@ -877,13 +877,97 @@
     });
   }
 
+  function escapeText(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function sourceChip(field) {
+    if (!field) return "";
+    var type = field.sourceType || "operator";
+    var row = SRC[type] || SRC.operator;
+    var unconfirmed = field.confirmed === false || type === "thirdParty" || field.thirdPartyNote;
+    var label = row.zh + " · " + row.en;
+    if (field.thirdPartyNote && type !== "thirdParty") label += "；含第三方未確認";
+    return '<span class="source-chip' + (unconfirmed ? " is-unconfirmed" : "") + '">' + escapeText(label) + "</span>";
+  }
+
+  function renderField(labelZh, labelEn, field) {
+    var zh = field && field.zh ? field.zh : "未確認";
+    var en = field && field.en ? field.en : "Unconfirmed";
+    return (
+      '<div class="op-row"><div class="op-row-label">' + escapeText(labelZh) +
+      "<small>" + escapeText(labelEn) + "</small></div>" +
+      '<div class="op-row-value">' + escapeText(zh) +
+      '<span class="en">' + escapeText(en) + "</span>" +
+      sourceChip(field) + "</div></div>"
+    );
+  }
+
+  /** Fallback renderer used if a stale app.js has no Operators tab code. */
+  function mountList() {
+    if (typeof document === "undefined") return;
+    var listEl = document.getElementById("operator-list");
+    var emptyEl = document.getElementById("op-empty");
+    var researchedEl = document.getElementById("op-researched");
+    if (researchedEl && !researchedEl.textContent) {
+      researchedEl.textContent =
+        "資料查核日期 Last researched：" + RESEARCHED_ON_LABEL_ZH + " / " + RESEARCHED_ON_LABEL_EN;
+    }
+    if (!listEl) return;
+    var query = "";
+    var search = document.getElementById("op-search");
+    if (search) query = search.value;
+    var filter = "all";
+    var on = document.querySelector(".op-filter[aria-pressed='true'], .op-filter.is-on");
+    if (on) filter = on.getAttribute("data-filter") || "all";
+    var list = filterOperators(OPERATORS_COMPARISON, query).filter(function (op) {
+      if (filter === "network") return op.kind === "network";
+      if (filter === "cash-yes") return op.cash && op.cash.value === "yes";
+      if (filter === "account-yes") {
+        return op.account && (op.account.value === "yes" || op.account.value === "email");
+      }
+      return true;
+    });
+    listEl.innerHTML = list.map(function (op) {
+      var kindZh = op.kind === "network" ? "機場現金網絡" : "退稅業者";
+      var kindEn = op.kind === "network" ? "Airport cash network" : "Refund operator";
+      var links = (op.sources || []).map(function (s) {
+        return '<a href="' + escapeText(s.url) + '" target="_blank" rel="noopener noreferrer">' + escapeText(s.label) + "</a>";
+      }).join("");
+      return (
+        '<li class="operator-card" data-id="' + escapeText(op.id) + '">' +
+        '<div class="operator-card-head"><p class="operator-kicker">' + escapeText(kindZh) + " · " + escapeText(kindEn) + "</p>" +
+        "<h3>" + escapeText(op.nameZh || op.name) + "</h3>" +
+        (op.company ? '<p class="operator-company">' + escapeText(op.company) + "</p>" : "") +
+        "</div>" +
+        renderField("使唔使開戶", "Account", op.account) +
+        renderField("可唔可以退現金", "Cash", op.cash) +
+        renderField("手續費", "Fee", op.feeGeneral) +
+        renderField("信用卡手續費", "Card fee", op.feeCard) +
+        renderField("現金手續費", "Cash fee", op.feeCash) +
+        renderField("需唔需要 CVV", "CVV", op.cvv) +
+        renderField("其他退款方式", "Methods", op.methods) +
+        renderField("登記期限", "Deadline", op.deadline) +
+        renderField("已知店舖", "Known stores", op.stores) +
+        '<div class="op-row"><div class="op-row-label">來源連結<small>Sources</small></div>' +
+        '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div></li>"
+      );
+    }).join("");
+    if (emptyEl) emptyEl.hidden = list.length > 0;
+  }
+
   var API = {
     RESEARCHED_ON: RESEARCHED_ON,
     RESEARCHED_ON_LABEL_ZH: RESEARCHED_ON_LABEL_ZH,
     RESEARCHED_ON_LABEL_EN: RESEARCHED_ON_LABEL_EN,
     SRC: SRC,
     OPERATORS_COMPARISON: OPERATORS_COMPARISON,
-    filterOperators: filterOperators
+    filterOperators: filterOperators,
+    mountList: mountList
   };
 
   if (typeof module !== "undefined" && module.exports) {

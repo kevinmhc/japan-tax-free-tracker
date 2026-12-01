@@ -13,7 +13,41 @@
   <meta name="description" content="Private, on-device tracker for Japan tax-free purchase refunds. Data stays in this browser only.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007AFF'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='-apple-system,system-ui,sans-serif' fill='white'%3E¥%3C/text%3E%3C/svg%3E">
   <title>Japan Tax-Free Tracker</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+  <style>
+    /* Fallback so a stale cached styles.css cannot leave the tab bar unstyled. */
+    .tab-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      display: flex;
+      max-width: 430px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 4px 8px calc(6px + env(safe-area-inset-bottom));
+      background: var(--card, #fff);
+      border-top: 0.5px solid var(--separator, rgba(60, 60, 67, 0.16));
+      box-sizing: border-box;
+    }
+    .tab-btn {
+      flex: 1;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--secondary, #8E8E93);
+      min-height: 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 4px 8px;
+    }
+    .tab-btn[aria-selected="true"] { color: var(--accent, #007AFF); }
+    .page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  </style>
 </head>
 <body>
   <div class="page">
@@ -212,7 +246,56 @@
     </div>
   </div>
 
-  <script src="operators-data.js"></script>
-  <script src="app.js"></script>
+  <script src="operators-data.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+  <script>
+    /* Failsafe: if a stale cached app.js has no tab handlers, still switch views. */
+    (function () {
+      var bar = document.querySelector(".tab-bar");
+      if (!bar || bar.getAttribute("data-tab-boot") === "1") return;
+      bar.setAttribute("data-tab-boot", "1");
+      function go(tab) {
+        var api = window.TaxFreeTracker;
+        if (api && typeof api.setTab === "function") {
+          api.setTab(tab);
+          return;
+        }
+        var onOps = tab === "operators";
+        var purchases = document.getElementById("view-purchases");
+        var operators = document.getElementById("view-operators");
+        var tabP = document.getElementById("tab-purchases");
+        var tabO = document.getElementById("tab-operators");
+        if (purchases) purchases.hidden = onOps;
+        if (operators) operators.hidden = !onOps;
+        if (tabP) tabP.setAttribute("aria-selected", onOps ? "false" : "true");
+        if (tabO) tabO.setAttribute("aria-selected", onOps ? "true" : "false");
+        if (onOps && window.TaxFreeOperators && typeof window.TaxFreeOperators.mountList === "function") {
+          window.TaxFreeOperators.mountList();
+        }
+      }
+      bar.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-tab]");
+        if (btn) go(btn.getAttribute("data-tab"));
+      });
+      if (!(window.TaxFreeTracker && typeof window.TaxFreeTracker.setTab === "function")) {
+        var search = document.getElementById("op-search");
+        if (search && window.TaxFreeOperators && typeof window.TaxFreeOperators.mountList === "function") {
+          search.addEventListener("input", function () { window.TaxFreeOperators.mountList(); });
+        }
+        document.querySelectorAll(".op-filter").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            document.querySelectorAll(".op-filter").forEach(function (b) {
+              var on = b === btn;
+              b.classList.toggle("is-on", on);
+              b.setAttribute("aria-pressed", on ? "true" : "false");
+            });
+            if (window.TaxFreeOperators && typeof window.TaxFreeOperators.mountList === "function") {
+              window.TaxFreeOperators.mountList();
+            }
+          });
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
