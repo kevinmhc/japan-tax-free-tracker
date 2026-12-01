@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tax-Free">
+  <meta name="description" content="Private, on-device tracker for Japan tax-free purchase refunds. Data stays in this browser only.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007AFF'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='-apple-system,system-ui,sans-serif' fill='white'%3E¥%3C/text%3E%3C/svg%3E">
+  <title>Japan Tax-Free Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <p class="eyebrow">Japan · 日本</p>
+      <h1>Tax-Free Tracker</h1>
+      <p class="hero-sub">免稅退稅紀錄</p>
+    </header>
+
+    <aside class="banner" role="note">
+      Do the customs kiosk or Visit Japan Web check <strong>before</strong> you drop your bags.
+      <span class="banner-zh">托運行李前，先在海關機或 Visit Japan Web 完成核對。</span>
+    </aside>
+
+    <section class="panel" id="deadlines-section" hidden>
+      <h2>Upcoming deadlines <span class="hint">即將到期</span></h2>
+      <ul class="deadline-list" id="deadline-list"></ul>
+    </section>
+
+    <section class="panel" id="totals-section">
+      <h2>Totals <span class="hint">合計</span></h2>
+      <div class="totals-grid" id="totals-grid"></div>
+      <div class="status-counts" id="status-counts"></div>
+      <div class="operator-totals" id="operator-totals"></div>
+    </section>
+
+    <section class="panel panel-list">
+      <div class="section-head">
+        <h2>Purchases <span class="hint">購物紀錄</span></h2>
+        <button type="button" class="btn-primary" id="btn-add">Add purchase</button>
+      </div>
+      <p class="empty" id="empty-state">No purchases yet. Add a tax-free purchase to start tracking deadlines and refunds.</p>
+      <ul class="purchase-list" id="purchase-list"></ul>
+    </section>
+
+    <section class="panel panel-tools">
+      <h2>Backup <span class="hint">備份</span></h2>
+      <div class="tool-row">
+        <button type="button" class="btn-secondary" id="btn-export">Export JSON</button>
+        <button type="button" class="btn-secondary" id="btn-import">Import JSON</button>
+        <button type="button" class="btn-danger-ghost" id="btn-clear">Clear all</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </section>
+
+    <footer class="footer">
+      <p>Data stays on this device only. Do not enter passport, card, or bank numbers.</p>
+      <p>資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
+      <p class="footer-note">Customs check: within 90 days, counted from the day after purchase. Minimum ¥5,000 before tax, per shop, per day. Since 1 Nov 2026 you pay the tax-inclusive price and claim the refund after customs confirms export.</p>
+    </footer>
+  </div>
+
+  <div class="sheet-root" id="sheet-root" hidden>
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <div class="sheet-bar">
+        <button type="button" class="btn-text" id="btn-cancel">Cancel</button>
+        <h2 id="sheet-title">Add purchase</h2>
+        <button type="button" class="btn-text btn-text-strong" id="btn-save">Save</button>
+      </div>
+      <form class="sheet-form" id="purchase-form" novalidate>
+        <div class="ios-group">
+          <label class="field">
+            <span class="field-label">Shop <span class="hint">店舖</span></span>
+            <input type="text" id="field-shop" name="shop" maxlength="120" autocomplete="off" required placeholder="Uniqlo, Don Quijote…">
+          </label>
+          <label class="field">
+            <span class="field-label">Purchase date <span class="hint">購買日期</span></span>
+            <input type="date" id="field-date" name="purchaseDate" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Amount, tax incl. <span class="hint">含稅金額</span></span>
+            <span class="field-input-wrap">
+              <span class="yen-prefix" aria-hidden="true">¥</span>
+              <input type="number" id="field-amount" name="amount" inputmode="numeric" min="0" step="1" required placeholder="0">
+            </span>
+          </label>
+          <div class="field field-tax">
+            <label class="field-label" for="field-tax">Tax amount <span class="hint">稅額</span></label>
+            <div class="tax-row">
+              <span class="field-input-wrap tax-input">
+                <span class="yen-prefix" aria-hidden="true">¥</span>
+                <input type="number" id="field-tax" name="tax" inputmode="numeric" min="0" step="1" required placeholder="0">
+              </span>
+              <div class="tax-helpers" role="group" aria-label="Auto-fill tax">
+                <button type="button" class="btn-chip" id="btn-tax-10" title="Standard 10%: amount × 10 ÷ 110">10%</button>
+                <button type="button" class="btn-chip" id="btn-tax-8" title="Reduced 8%: amount × 8 ÷ 108">8%</button>
+              </div>
+            </div>
+            <p class="field-help">Auto-fill is a helper only and stays editable. 10% = amount × 10 ÷ 110; 8% reduced = amount × 8 ÷ 108.</p>
+            <p class="field-warn" id="min-warn" hidden>Pre-tax amount is under the ¥5,000 per shop per day minimum.</p>
+          </div>
+        </div>
+
+        <div class="ios-group">
+          <label class="field">
+            <span class="field-label">Refund operator <span class="hint">退稅業者</span></span>
+            <select id="field-operator" name="operator" required>
+              <option value="">Select…</option>
+            </select>
+          </label>
+          <label class="field" id="other-operator-field" hidden>
+            <span class="field-label">Operator name <span class="hint">其他業者名稱</span></span>
+            <input type="text" id="field-operator-other" name="operatorOther" maxlength="80" autocomplete="off" placeholder="Name on the receipt">
+          </label>
+          <div class="field field-toggle">
+            <span class="field-label" id="registered-label">Registered with operator <span class="hint">已向業者登記</span></span>
+            <div class="segmented" role="group" aria-labelledby="registered-label">
+              <label class="segment">
+                <input type="radio" name="registered" id="registered-no" value="no" checked>
+                <span>No</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="registered" id="registered-yes" value="yes">
+                <span>Yes</span>
+              </label>
+            </div>
+          </div>
+          <label class="field">
+            <span class="field-label">Operator registration deadline <span class="hint">業者登記期限</span> <span class="optional">optional</span></span>
+            <input type="date" id="field-operator-deadline" name="operatorDeadline">
+          </label>
+        </div>
+
+        <div class="ios-group">
+          <div class="field field-readonly">
+            <span class="field-label">Customs-check deadline <span class="hint">海關核對期限</span></span>
+            <p class="computed" id="customs-preview">Select a purchase date</p>
+          </div>
+          <label class="field">
+            <span class="field-label">Refund status <span class="hint">退稅狀態</span></span>
+            <select id="field-status" name="status" required></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Notes <span class="hint">備註</span></span>
+            <textarea id="field-notes" name="notes" rows="3" maxlength="500" placeholder="Receipt ID, items to keep together…"></textarea>
+          </label>
+        </div>
+
+        <p class="form-error" id="form-error" hidden></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-root" id="import-modal" hidden>
+    <div class="modal-backdrop" data-close="import"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <h2 id="import-title">Import backup</h2>
+      <p id="import-summary"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btn-import-cancel">Cancel</button>
+        <button type="button" class="btn-secondary" id="btn-import-merge">Merge</button>
+        <button type="button" class="btn-primary" id="btn-import-replace">Replace all</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
