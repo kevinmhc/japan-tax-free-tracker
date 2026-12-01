@@ -4,13 +4,19 @@ A private, mobile-friendly page for logging Japan tourist tax-free purchases und
 
 Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. Receipt QR photos and the camera feed are processed on this device only and are never uploaded. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
-Assets are cache-busted with `?v=3`. After an update, do a refresh if a tab or style looks stale.
+Assets are cache-busted with `?v=4`. After an update, do a refresh if a tab or style looks stale.
 
 ## Privacy
 
 All data stays in this browser’s `localStorage` on your device. Nothing is uploaded. **Do not enter passport, card, or bank numbers.** The published page is an empty tool with no personal data.
 
 Use **Export JSON** before you clear the browser, switch devices, or wipe the site data, then **Import JSON** on the new device. You can merge with existing records or replace them. A v1 backup still imports; new fields (trip, refund method, fee %, scanned URL) get safe defaults.
+
+## Language and settings
+
+There is no large title header. A settings button (gear) in the corner opens **設定 / Settings**, where you can choose **中文** (Traditional Chinese, Cantonese-friendly; the default) or **English**. The choice is stored in `localStorage` (`japan-tax-free-ui-lang`) and is not personal data. The interface shows one language at a time — not bilingual labels. Export, import and clear-all live in Settings.
+
+In Chinese, departure wording uses **離境** (離境清單, 離境日期, 離境機場), not 出發.
 
 ## What it tracks
 
@@ -33,13 +39,13 @@ Estimates use only structured fee data already in the comparison research (inclu
 
 The totals area compares “all to card” against “all in cash”. Cash figures use the departure airport from the checklist when one is set.
 
-## Departure checklist
+## Departure checklist / 離境清單
 
-Enter a departure date and airport (Narita, Haneda, Kansai, Chubu, New Chitose, Fukuoka, Naha, Kobe, or other). The list shows unregistered purchases, purchases set to cash (and whether that airport has Cash Japan and/or Glory, and whether the operator is supported there according to the published lists), and a reminder to do the customs kiosk or Visit Japan Web check **before** you drop your bags. Ticked items stay in `localStorage`.
+Enter a departure date (離境日期) and airport (離境機場) (Narita, Haneda, Kansai, Chubu, New Chitose, Fukuoka, Naha, Kobe, or other). The list shows unregistered purchases, purchases set to cash (and whether that airport has Cash Japan and/or Glory, and whether the operator is supported there according to the published lists), and a reminder to do the customs kiosk or Visit Japan Web check **before** you drop your bags. Ticked items stay in `localStorage`.
 
 ## Operators
 
-The **Operators** tab compares refund companies and the two airport cash networks (account, airport cash, fees, CVV, methods, deadlines and source links). Use the **All / operator** dropdown to jump to one card, or reset with All. Search and the Cash / Account / Networks filters still apply (they combine with the dropdown). Each card leads with chips for Account, Cash, Card fee, Cash fee and CVV; the full notes are in a collapsible Details section.
+The **Operators** / **退稅公司** tab compares refund companies and the two airport cash networks (account, airport cash, fees, CVV, methods, deadlines and source links). Use the operator dropdown (全部 / All) to jump to one card, or reset with All. Search and the Cash / Account / Networks filters still apply (they combine with the dropdown). Each card leads with chips for Account, Cash, Card fee, Cash fee and CVV; the full notes are in a collapsible Details section.
 
 Figures a source does not state are marked 未確認 (Unconfirmed). Third-party figures stay unconfirmed. Fees are often set per shop, not by a government rule — check the receipt or the operator’s page. The comparison was last researched on 1 December 2026 (Asia/Tokyo).
 
