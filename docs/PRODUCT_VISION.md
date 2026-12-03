@@ -1,12 +1,12 @@
 # Product Vision — Shopping & Tax Refund Companion
 
 **Document:** PRODUCT_VISION.md  
-**Version:** 1.1 (PM Directive V1.0 + Global Product Vision V1.1 addendum)  
+**Version:** 1.2 (GOV-001 operating principles approved; JTF-5 accepted)  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
 **Role:** Technical Lead, recording Product Manager and Founder direction  
-**Status:** Strategic baseline. This file is documentation only. No application functionality was changed.
+**Status:** Strategic baseline, updated for GOV-001. This file is documentation only. No application functionality was changed. Sprint 1 implementation is not authorised by this update.
 
-**Cross-references:** [DISCOVERY-001 product baseline](./DISCOVERY-001-product-baseline.md) · [Traditional Chinese executive summary](./EXECUTIVE-SUMMARY.zh-Hant.md) · [Operators, regulations and sources](./operators-and-sources.md) · [Decision log](./DECISION_LOG.md) · [Roadmap](./ROADMAP.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md)
+**Cross-references:** [DISCOVERY-001 product baseline](./DISCOVERY-001-product-baseline.md) · [Traditional Chinese executive summary](./EXECUTIVE-SUMMARY.zh-Hant.md) · [Operators, regulations and sources](./operators-and-sources.md) · [Decision log](./DECISION_LOG.md) · [Roadmap](./ROADMAP.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md)
 
 How labels are used in this package:
 
@@ -66,21 +66,43 @@ Architecture principle from DEC-011: **Design for global, build for Japan.**
 
 That principle does **not** authorise additional country modules, a major architecture refactor, or a change to application functionality in this documentation task. Japan remains the only destination in the initial release.
 
+On 3 December 2026, **GOV-001** also approved the seven operating principles below. IDs DEC-004–DEC-010 match the existing Decision Log mapping (Directive V1.0 §3 order). Authoritative wording is GOV-001. Wording refinements versus the original proposed text are recorded in [DECISION_LOG.md](./DECISION_LOG.md).
+
+| ID | Decision (authoritative GOV-001 wording) |
+|---|---|
+| **DEC-004** | Local-first architecture during the initial beta. |
+| **DEC-005** | Web App First. |
+| **DEC-006** | Backward compatibility for existing records and backups. |
+| **DEC-007** | No collection of passport, payment card or banking credentials. |
+| **DEC-008** | No refund intermediation or operator registration on behalf of users. |
+| **DEC-009** | Beta validation before monetisation infrastructure. |
+| **DEC-010** | Essential features remain free. |
+
+Still **not decided** (GOV-001): premium feature allocation, pricing, future destination expansion sequence, and backend architecture.
+
 ---
 
-## 3. Proposed operating constraints (pending Founder approval)
+## 3. Approved operating constraints and proposed essential-free scope
 
-The Product Manager listed the following constraints in Directive V1.0 §3. They are **PROPOSED**, not Founder-approved. Engineering has numbered them **DEC-004 through DEC-010** in the order they appeared, as a **proposed ID mapping for PM confirmation**. Until the Founder approves the constraints (and, if accepted, these IDs), they are not part of the approved baseline.
+The seven constraints in §2 (DEC-004–DEC-010) are **APPROVED**. They were proposed in Directive V1.0 §3 on 2026-12-03 and Founder-approved under GOV-001 on the same date.
 
-1. **DEC-004 (proposed):** Retain the local-first architecture for the initial public beta.
-2. **DEC-005 (proposed):** Prioritise the installable web app over native applications.
-3. **DEC-006 (proposed):** Preserve existing records and backup compatibility.
-4. **DEC-007 (proposed):** Do not collect passport, payment card or banking credentials.
-5. **DEC-008 (proposed):** Do not act as a refund operator.
-6. **DEC-009 (proposed):** Launch a public beta before implementing paid features.
-7. **DEC-010 (proposed):** Keep essential refund information, data recovery and basic risk warnings accessible to free users.
+Implications for this product:
 
-Engineering supports these constraints as consistent with the DISCOVERY-001 baseline, subject to the challenges in the [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) (in particular: later accounts, sync, analytics or payments would be a different architecture; “essential” must be defined before any paywall; App Store distribution was previously advice, not a decision, and aligns with DEC-005 if approved).
+- The initial public beta remains a **local-first** installable **web app**. Do not introduce a backend, accounts, or native store clients in Sprint 1.
+- Existing records and JSON backups must stay importable. Do not rename `japan-tax-free-purchases-v1`.
+- This product must not collect passport, payment-card or banking credentials, register users on operator platforms, or intermediate refunds.
+- Monetisation infrastructure waits until after beta validation. Essential capabilities must stay available to free users.
+
+**DEC-008 scope:** the approved wording applies to **this product**. It must not be read, without a further PM decision, as banning Kevin’s separate personal assistant bot from helping with a registration **after** a draft is shown and explicitly approved. Do not implement in-app operator registration. See the Decision Log.
+
+### Proposed essential-free scope (DEC-010; list not yet frozen)
+
+Approval of DEC-010 does **not** by itself freeze a feature list or authorise a paywall. Engineering proposes the following essential-free scope and **awaits PM / Founder confirmation of the exact list**. No premium catalogue is specified here.
+
+1. **Operator comparison** — the Operators tab, including 未確認 labelling and sources.
+2. **Estimate caveats** — 估計 / Estimate labelling and “not a guarantee” copy.
+3. **Deadline and customs warnings** — 90-day customs deadline, sourced operator deadlines, and 離境清單 reminders.
+4. **Data recovery** — JSON export/import (and, once shipped, JTF-10 on-device recovery).
 
 ---
 
@@ -91,14 +113,14 @@ Engineering supports these constraints as consistent with the DISCOVERY-001 base
 - Customer markets: Hong Kong and Taiwan (copy, localisation depth and recruitment are later sprint work; see JTF-16, JTF-26).
 - Supported destination: **Japan only**, under the refund method (リファンド方式) in force from 1 November 2026.
 - Delivery: the existing installable static web app, evolved under the Sprint 1–4 roadmap once approved.
-- Business model: Freemium, with **no paid features in the public beta** if DEC-009 is approved.
+- Business model: Freemium, with **no monetisation infrastructure or paid features in the public beta** (DEC-009).
 
 **Out of scope until explicitly approved**
 
 - Additional destination modules (South Korea, Taiwan-as-destination, Singapore, Thailand, Europe, Australia, or others).
 - A major architecture refactor “for global” in advance of need.
 - Acting as a refund operator, or collecting passport, card or bank credentials in this product.
-- Native App Store / Play Store clients, unless a later decision supersedes proposed DEC-005.
+- Native App Store / Play Store clients, unless a later decision supersedes DEC-005 (Web App First).
 - Cloud synchronisation, accounts, payment infrastructure, or AI receipt scanning (Phase 2–3, provisional).
 
 ---
@@ -121,7 +143,7 @@ Estimates in the app are labelled 估計 / Estimate and are based on structured,
 
 ## 6. Role boundaries
 
-These boundaries are **IMPLEMENTED** in the current tracker and remain the recommended product split, consistent with proposed DEC-007 and DEC-008:
+These boundaries are **IMPLEMENTED** in the current tracker and remain the recommended product split, consistent with approved DEC-007 and DEC-008:
 
 | | This product (web app) | Japan tax-free assistant (separate bot) |
 |---|---|---|
@@ -132,4 +154,4 @@ These boundaries are **IMPLEMENTED** in the current tracker and remain the recom
 
 ## 7. What this document is not
 
-This is not a ticket list, a commitment to build provisional roadmap items, or a substitute for DISCOVERY-001. Implementation of Sprint 1 awaits PM review and Founder approval. Technical feasibility, contradictions and recommended seams for future country modules are in [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md).
+This is not a ticket list, a commitment to build provisional roadmap items, or a substitute for DISCOVERY-001. GOV-001 and Founder Acceptance of JTF-5 do **not** authorise application implementation or a production release. Batch A planning for JTF-10 and JTF-11 is in [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md) and awaits a final Sprint 1 implementation approval. Technical feasibility, contradictions and recommended seams for future country modules remain in [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md).

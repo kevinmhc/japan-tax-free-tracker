@@ -4,11 +4,38 @@
 **Task:** DISCOVERY-001 follow-on — Sprint 1 (Trust & Reliability) assessment, incorporating PM Directive V1.0 and V1.1  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
 **Role:** Software Engineer / Technical Lead  
-**Status:** Documentation only. No application functionality was changed. No `?v=` bump, commit, or deploy. Sprint 1 implementation awaits PM review and Founder approval.
+**Status:** Feasibility baseline, with a 3 December 2026 addendum for **GOV-001** and **Founder Acceptance of JTF-5**. The body of §§1–4 is not a new audit. Documentation only. No application functionality was changed. No `?v=` bump, commit, or deploy. Batch A planning is in [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md). Sprint 1 implementation still awaits a final implementation approval.
 
-**Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [DISCOVERY-001 product baseline](./DISCOVERY-001-product-baseline.md) · [Executive summary](./EXECUTIVE-SUMMARY.zh-Hant.md) · [Operators and sources](./operators-and-sources.md)
+**Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 product baseline](./DISCOVERY-001-product-baseline.md) · [Executive summary](./EXECUTIVE-SUMMARY.zh-Hant.md) · [Operators and sources](./operators-and-sources.md)
 
 Code inspected for this assessment (working copy, consistent with the DISCOVERY-001 baseline at `?v=6`): `app.js`, `operators-data.js`, `i18n.js`, `index.html`, `styles.css`, `manifest.webmanifest`, and the local test harness `/workspace/japan-tax-free/test-tracker.mjs` (not in the public repository today).
+---
+
+## Status update — 3 December 2026 (GOV-001 and JTF-5)
+
+This addendum updates status only. It does not repeat the discovery audit or replace the ticket assessments in §3.
+
+**GOV-001:** the Founder approved all seven operating principles. IDs **DEC-004 through DEC-010**, already used in this assessment, are confirmed and are **Approved**. Where §§2–4 below still say “proposed DEC-…”, that wording is superseded by GOV-001; see [DECISION_LOG.md](./DECISION_LOG.md) for authoritative text and wording refinements (especially DEC-005, DEC-008, DEC-009, DEC-010).
+
+**JTF-5:** **Passed / Closed.** On 2026-12-03 the Founder verified the live `?v=6` safe-area fix on an **iPhone 18 Pro** in **Home Screen standalone** mode. No top-area obstruction or display issue was observed. No further safe-area implementation is required. The same device/mode scenario must be included in JTF-11 regression testing.
+
+**Still not decided:** premium feature allocation, pricing, destination expansion sequence, backend architecture, and the exact essential-free feature list (a Proposed list sits under DEC-010 in the Decision Log).
+
+**Still not authorised:** application implementation and production deployment, including Batch A (JTF-10, JTF-11).
+
+### Sprint 1 acceptance criteria from the approved principles
+
+Any later Sprint 1 implementation, once approved, must also satisfy:
+
+| Principle | Acceptance implication |
+|---|---|
+| DEC-004 Local-first (initial beta) | No backend, accounts, or cloud backup in Sprint 1. Recovery stays on-device (`localStorage` + user-held JSON export). |
+| DEC-005 Web App First | No native wrapper or store submission in Sprint 1. Delivery remains the installable static web app. |
+| DEC-006 Backup compatibility | Do not rename `japan-tax-free-purchases-v1`. v1 and v2 backups, including files without new optional fields, must still import. New keys and export fields are additive. |
+| DEC-007 No passport / card / bank credentials | No such fields in the UI, `localStorage`, export, recovery payload, or fixtures. Existing privacy assertions stay green. |
+| DEC-008 No refund intermediation or in-product operator registration | No in-app operator login or registration flow. DEC-008 applies to this product; it does not, without a further PM decision, ban the separate assistant bot. |
+| DEC-009 Beta before monetisation infrastructure | No payment, paywall, or monetisation infrastructure in Sprint 1. |
+| DEC-010 Essential features remain free | Do not introduce a paywall. Operator comparison, estimate caveats, deadline/customs warnings, and export/import stay available (proposed essential-free list; exact list not yet frozen). |
 
 ---
 
@@ -44,7 +71,7 @@ This is incorporated into the Sprint 1 assessment as requested, **not** a separa
 
 A static, no-build web app. Three classic-script modules attach `TaxFreeI18n`, `TaxFreeOperators` and `TaxFreeTracker` to `window` (and `module.exports` for Node tests). There is no bundler, no framework, no service worker, no backend, and no runtime `fetch` of purchase or operator data. Purchases persist in `localStorage` key `japan-tax-free-purchases-v1`, schema version **2**. Language is a separate key, `japan-tax-free-ui-lang`.
 
-That shape is a reasonable **local-first** beta (proposed DEC-004). It is also why Phase 2–3 themes (payments, cloud AI, telemetry, sync, group travel) cannot be bolted on without a new design.
+That shape is a reasonable **local-first** beta (**DEC-004**, now approved). It is also why Phase 2–3 themes (payments, cloud AI, telemetry, sync, group travel) cannot be bolted on without a new design.
 
 ### 2.2 Universal vs country-specific capabilities
 
@@ -90,7 +117,7 @@ These are **flags**, not a refactor plan:
 ### 2.4 Recommended posture (no work now)
 
 - **Seams, not a framework.** Do not extract a destination-pack layer in Sprint 1.
-- **Additive schema only**, when a later approved ticket needs it: optional `currency` (default JPY), optional `destinationCountry` (default JP), optional actual net received, and eventually a real trip entity. Never rename `japan-tax-free-purchases-v1`. Never reject v1/v2 backups that omit new fields (proposed DEC-006).
+- **Additive schema only**, when a later approved ticket needs it: optional `currency` (default JPY), optional `destinationCountry` (default JP), optional actual net received, and eventually a real trip entity. Never rename `japan-tax-free-purchases-v1`. Never reject v1/v2 backups that omit new fields (**DEC-006**, approved).
 - **Keep Japan statuses as they are** for the initial release. Do not rename them to a premature “global” vocabulary.
 - **Immediate exemption vs later refund** should be modelled, when relevant, as destination rules — not forced into `customs_done`.
 - Any extraction of a `destination` module is a **separate, approved** change.
@@ -101,16 +128,19 @@ These are **flags**, not a refactor plan:
 
 ### JTF-5 — Device verification
 
+**Status: Passed / Closed** (Founder Acceptance, 2026-12-03, Asia/Hong_Kong).
+
 | | |
 |---|---|
-| **Feasibility** | Yes. The engineering work is largely **IMPLEMENTED**. |
-| **Complexity** | **S** (confirmation only). **S–M** if a CSS follow-up ships as `?v=7`. |
-| **Dependencies** | Founder test on the iPhone 18 Pro Home Screen app. Simulator / Playwright `html.simulate-safe-area` (62px / 34px stand-ins) is not sufficient to close the ticket (DISCOVERY-001 §6.1, §8.1). |
-| **Migration risks** | None for confirmation. A CSS/HTML fix does not change `localStorage` or JSON backups. A follow-up **must** bump cache-busting from `?v=6` to `?v=7` on all cached assets in `index.html`, and update tests and the README that hard-code `?v=6`. |
-| **Implementation approach** | Already live: `viewport-fit=cover`, `black-translucent` status bar, `env(safe-area-inset-*)` with `max()` padding on the page, settings gear and tab bar, plus an inline HTML failsafe and `@media (display-mode: standalone)`. Commit `b0a918e`. Ask the Founder to pull-to-refresh the Home Screen app, or delete and re-add the icon from Safari, then confirm the gear, first content and tab bar are clear of the Dynamic Island, status bar and home indicator (portrait and landscape). If still clipped, capture a screenshot, adjust padding, ship `?v=7`, and re-confirm on the same device. Close the ticket only after device confirmation. |
-| **Recommended acceptance tests** | Founder confirmation recorded (pass or still clipped). If CSS changes: Playwright safe-area hook still passes; gear and tab bar remain tappable under simulated insets; language and tabs still work; live HTML references `?v=7`; no passport/card/bank fields introduced. |
+| **Feasibility** | Yes. The engineering work was already **IMPLEMENTED**. Device confirmation is now complete. |
+| **Complexity** | **S** (confirmation only). A CSS follow-up is **not** required. |
+| **Dependencies** | None remaining. Simulator / Playwright `html.simulate-safe-area` was never sufficient on its own; the Founder device test has been done. |
+| **Migration risks** | None. No further code change. |
+| **Implementation approach** | Already live at `?v=6` (commit `b0a918e`): `viewport-fit=cover`, `black-translucent` status bar, `env(safe-area-inset-*)` with `max()` padding on the page, settings gear and tab bar, plus an inline HTML failsafe and `@media (display-mode: standalone)`. **Do not rebuild safe-area support.** No `?v=7` safe-area change is planned. |
+| **Device verification result** | **Pass.** Founder verified on an **iPhone 18 Pro**, **Home Screen standalone** mode, 2026-12-03. No top-area obstruction or display issue was observed. |
+| **Recommended acceptance tests** | Founder confirmation is recorded (pass). Retain Playwright `html.simulate-safe-area` checks in the harness. **JTF-11 regression** must include this Home Screen / iPhone 18 Pro safe-area scenario after future UI or padding changes. No passport/card/bank fields. |
 
-**Challenge:** the roadmap line reads like a new feature. It is not. Do not rebuild safe-area support from scratch.
+No further safe-area implementation is required.
 
 ---
 
@@ -178,9 +208,9 @@ These are **flags**, not a refactor plan:
 
 | | |
 |---|---|
-| **Feasibility** | Yes, **on-device**. Cloud backup would contradict proposed DEC-004 and the current privacy model, and is not Sprint 1 work. |
+| **Feasibility** | Yes, **on-device**. Cloud backup would contradict **DEC-004** (approved) and the current privacy model, and is not Sprint 1 work. |
 | **Complexity** | **M** |
-| **Dependencies** | Proposed DEC-006, DEC-007. Related to JTF-11 only for tests. Language export overlaps Settings, not JTF-16. |
+| **Dependencies** | **DEC-006**, **DEC-007** (approved under GOV-001). Related to JTF-11 only for tests. Language export overlaps Settings, not JTF-16. |
 | **Migration risks** | **Material if mishandled.** `loadStore` today: invalid JSON, a missing `purchases` array, or any thrown exception returns `emptyStore()` — records appear gone, with no copy of the raw string retained. Successful `saveStore` overwrites the same key with no last-good snapshot and no `try/catch`. Export omits `japan-tax-free-ui-lang`. Clear-all confirms, then writes an empty store; it does not offer export first. New keys or export fields must be additive. Do not rename `japan-tax-free-purchases-v1`. Do not store passport, card or bank data in any “recovery” payload. |
 | **Implementation approach** | (1) On parse failure, retain the raw string under a sibling recovery key and show a repair path (export raw / retry / only then discard), instead of silently presenting an empty list. (2) After each successful save, write a last-good snapshot (same origin, `localStorage` only). (3) Catch `saveStore` failures (quota, private mode) and tell the user the save did not persist. (4) Include language in the export as optional metadata; old backups without it still import. (5) Clear-all should prompt to export first, or require an explicit acknowledgement that data will be unrecoverable. (6) Optional in-app reminder to export before travel or when many new records exist — copy only; no push notifications (no service worker / no native app). Do not implement iCloud/Drive sync here. |
 | **Recommended acceptance tests** | Corrupt JSON no longer presents as a silent empty store; raw recovery is available. Last-good restore recovers the previous valid snapshot. `setItem` failure surfaces an error and leaves the in-memory view consistent with what is actually stored. Export containing language still imports into a build that also accepts a v1 array and a v2 file without language. Clear-all cannot complete without the agreed confirm/export step. Privacy tests: no new secret fields; sample fixtures contain no personal data. |
@@ -195,7 +225,7 @@ These are **flags**, not a refactor plan:
 |---|---|
 | **Feasibility** | Partially yes. Unit tests and a Playwright harness already exist **locally**. A fully automated production deploy is **not** feasible while the GitHub connector cannot push and releases are manual browser uploads (DISCOVERY-001 §8.2). This ticket must describe that constraint honestly, not paper over it. |
 | **Complexity** | **M** |
-| **Dependencies** | Any Sprint 1 code change. Cache-bust discipline (`?v=N`). Privacy and “do not invent fees” tests. Founder device checks remain required for Home Screen work (JTF-5). |
+| **Dependencies** | Any Sprint 1 code change. Cache-bust discipline (`?v=N`). Privacy and “do not invent fees” tests. JTF-5 is closed; the iPhone 18 Pro Home Screen standalone safe-area scenario remains a required regression check. |
 | **Migration risks** | None for user data, if application files are untouched except when a later approved change ships. Putting `test-tracker.mjs` in the public repo requires dropping or parameterising the hard-coded `/workspace/japan-tax-free/tracker` path and any screenshot paths. Do not upload personal export files, purchase screenshots, or secrets. |
 | **Implementation approach** | (1) Move a repo-relative successor of `test-tracker.mjs` into the repository and document how to run it. (2) Add GitHub Actions for the **Node unit** portion on `main`/PRs if the Founder enables Actions; treat Playwright/Chromium as optional or a separate job (heavier image, may need stored screenshots excluded from the product site). (3) Write `docs/RELEASE.md` (or equivalent): bump `?v=` on **all** cached assets together; run tests; upload in **small batches** and wait; open the commit file list and confirm every path; do not upload personal data; after Pages updates, ask the user to refresh or re-add the Home Screen icon; confirm live HTML `?v=N`. (4) Record that there is no CI today and that failed 400/422 uploads have dropped files. (5) Do not promise push-based deploy until push access exists. Protected `main` and a second reviewer are advisable once push exists, but are outside this bot’s current ability. |
 | **Recommended acceptance tests** | Unit tests run from the repo path in a clean checkout. CI (if enabled) fails when an estimate fixture or a privacy assertion fails. Release checklist mentions `?v=`, batch upload, commit file-list confirmation, and the Home Screen cache note. No personal fixtures in the repo. This documentation task itself must not bump `?v=` or change application functionality. |
@@ -210,10 +240,10 @@ These should be resolved in PM / Founder review, not during unapproved implement
 
 1. **Vision vs shipped product.** DEC-003 / DEC-011 position a global (initially Japan) companion. DISCOVERY-001 describes a personal, yen-only, Japan-only log. The gap is strategy, not a missing Sprint 1 feature.
 2. **Liability for estimates and stale fees.** Still unresolved (DISCOVERY-001 §9). JTF-8 improves copy; JTF-9 improves process; neither replaces JTF-25 (terms) nor a research owner.
-3. **Local-first vs later commercial machinery.** Proposed DEC-004 (local-first beta) is consistent with the code. Phase 2 payments and commercial hosting, Phase 3 sync and group travel, and Sprint 4 JTF-27 analytics imply network I/O and likely a backend. Those are different architectures. Do not implement them inside the current static page as an afterthought.
-4. **Freemium (DEC-002) vs “everything is already free”.** Fine for a beta if DEC-009 is approved. DEC-010 requires a definition of “essential” before a paywall. Engineering recommends that operator comparison, estimate caveats, deadline warnings and export/import remain free. Putting numeric estimates behind a paywall would worsen liability and fight the “Reduce Uncertainty” pillar.
-5. **Tracker must not register or store secrets.** Proposed DEC-007 / DEC-008 match the baseline. No Sprint 1 ticket should add operator login, passport capture, or card/CVV fields. AI receipt scanning in Phase 2 must be re-reviewed if it would upload images.
-6. **App Store Guideline 4.2.** Native wrapping of this site remains risky. Proposed DEC-005 (installable web app first) aligns with prior engineering advice. Native was never a Founder decision.
+3. **Local-first vs later commercial machinery.** **DEC-004** (local-first beta, approved) is consistent with the code. Phase 2 payments and commercial hosting, Phase 3 sync and group travel, and Sprint 4 JTF-27 analytics imply network I/O and likely a backend. Those are different architectures. Do not implement them inside the current static page as an afterthought.
+4. **Freemium (DEC-002) vs “everything is already free”.** Fine for a beta: **DEC-009** is approved. **DEC-010** is approved as a principle and still needs a confirmed definition of “essential” before a paywall. Engineering’s proposed essential-free list (operator comparison, estimate caveats, deadline/customs warnings, export/import) is in the Decision Log and is not yet frozen. Putting numeric estimates behind a paywall would worsen liability and fight the “Reduce Uncertainty” pillar.
+5. **Tracker must not register or store secrets.** **DEC-007** / **DEC-008** (approved) match the baseline. No Sprint 1 ticket should add operator login, passport capture, or card/CVV fields. DEC-008 applies to this product; see the Decision Log for the assistant-bot scope flag. AI receipt scanning in Phase 2 must be re-reviewed if it would upload images.
+6. **App Store Guideline 4.2.** Native wrapping of this site remains risky. **DEC-005** (Web App First, approved) aligns with prior engineering advice. Native distribution remains unapproved.
 7. **No service worker today.** Deliberate, after stale CSS/JS broke the Operators tab. Offline/PWA is JTF-17 (Sprint 2), not Sprint 1. A service worker will need a cache-bust story better than the last incident.
 8. **No CI; cannot push; manual uploads.** JTF-11 must stay honest. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2.
 9. **Fee tables dated 1 December 2026, Asia/Tokyo.** No government rate list. Do not invent fees to satisfy JTF-6 or “Save Money”.
@@ -230,9 +260,9 @@ These should be resolved in PM / Founder review, not during unapproved implement
 
 ## 5. What must be true before implementation
 
-1. Founder / PM review of this assessment and of DEC-004–DEC-010 (including the proposed numbering).
-2. An explicit go-ahead to start Sprint 1.
-3. Scope decisions at least for: JTF-6 (audit vs aliases vs any schema); JTF-7 (source-of-truth and repair rule); JTF-8 vs JTF-25 boundary; JTF-9 stale-banner threshold and research owner; JTF-10 recovery UX; JTF-11 whether Actions may be enabled and whether tests enter the public repo.
-4. JTF-5 can proceed immediately as a **device confirmation** request to the Founder; it does not need a schema decision.
+1. ~~Founder / PM review of DEC-004–DEC-010 (including the proposed numbering).~~ **Done (GOV-001, 2026-12-03).** Numbering DEC-004–DEC-010 is confirmed. Wording refinements are in the Decision Log.
+2. An explicit go-ahead to start Sprint 1 **implementation**. GOV-001 and JTF-5 acceptance are **not** that go-ahead.
+3. Scope decisions at least for: JTF-6 (audit vs aliases vs any schema); JTF-7 (source-of-truth and repair rule); JTF-8 vs JTF-25 boundary; JTF-9 stale-banner threshold and research owner; JTF-10 recovery UX (recommended defaults are in the Batch A plan); JTF-11 whether Actions may be enabled and whether tests enter the public repo. Recommended essential-free list confirmation can wait until paywall design, but should not be forgotten (DEC-010).
+4. ~~JTF-5 device confirmation.~~ **Done (Passed / Closed, 2026-12-03, iPhone 18 Pro Home Screen standalone).** No further safe-area implementation. Keep the scenario in JTF-11 regression.
 
 Engineering will challenge, not implement, any instruction that would invent a fee, guess a shop’s operator, store secrets in the tracker, skip approval for an operator submission, ship a thin native wrapper solely for store presence, or treat estimates as guaranteed payouts.

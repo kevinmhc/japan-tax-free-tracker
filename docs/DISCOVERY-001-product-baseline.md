@@ -3,7 +3,9 @@
 **Product:** Japan Tax-Free Tracker  
 **Task:** DISCOVERY-001 — project handoff and engineering baseline  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** Documentation only. No application functionality was changed in this task.  
+**Status:** Documentation only. This file remains the DISCOVERY-001 product baseline snapshot. No application functionality was changed in this task.  
+
+**Later the same day (3 December 2026, Asia/Hong_Kong):** GOV-001 approved operating principles DEC-004–DEC-010 (see [DECISION_LOG.md](./DECISION_LOG.md)). Founder Acceptance closed **JTF-5**: the live `?v=6` safe-area fix was verified on an iPhone 18 Pro in Home Screen standalone mode, with no top-area obstruction. Statements in this baseline that still mark JTF-5 as open or **[UNVERIFIED]** are superseded by that acceptance; this snapshot is otherwise unchanged. Batch A planning for JTF-10 and JTF-11 is in [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md) and does not authorise implementation.
 **Audience:** Founder / Product Owner, Product Manager (ChatGPT), Software Engineer / Technical Lead  
 **Classification of claims:** every material statement below is marked **[IMPLEMENTED]**, **[VERIFIED]**, **[ASSUMPTION]**, **[PROPOSED]**, or **[UNVERIFIED / 未確認]**.
 

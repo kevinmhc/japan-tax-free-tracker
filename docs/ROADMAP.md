@@ -1,11 +1,11 @@
 # Product Roadmap
 
 **Document:** ROADMAP.md  
-**Version:** 1.1 (PM Directive V1.0 + Global Product Vision V1.1 addendum)  
+**Version:** 1.2 (GOV-001; JTF-5 Passed / Closed)  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** **PROVISIONAL** unless a sprint or item is later scoped and approved. Documentation only; no application release.
+**Status:** **PROVISIONAL** unless a sprint or item is later scoped and approved. Operating principles DEC-004–DEC-010 are now **Approved** (GOV-001). Documentation only; this update does not authorise application implementation or a production release.
 
-**Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
+**Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
 
 ---
 
@@ -16,7 +16,7 @@
 - **Initial customer markets:** Hong Kong and Taiwan (DEC-001). Localisation work for those markets is Sprint 2 (JTF-16), not Sprint 1.
 - All future sprint items remain **PROVISIONAL** until scoped and approved. Ticket identifiers JTF-5 through JTF-28 are the Product Manager’s IDs; see the decision log for a historical ID collision on JTF-5 and JTF-6.
 - Do not implement additional country modules, paid features, or a major architecture refactor under this roadmap without a further approval.
-- Engineering must not start Sprint 1 implementation until PM review and Founder approval.
+- Operating principles DEC-004–DEC-010 are approved (GOV-001). Engineering must still not start Sprint 1 implementation until a **final Sprint 1 implementation approval**. The Batch A plan (JTF-10, JTF-11) is planning only.
 
 ---
 
@@ -26,15 +26,15 @@
 
 | ID | Item | Engineering note |
 |---|---|---|
-| JTF-5 | Device verification | Safe-area / Home Screen fix is already live at `?v=6`. This ticket is confirmation on the Founder’s iPhone 18 Pro, plus CSS follow-up only if still clipped. |
+| JTF-5 | Device verification | **Passed / Closed** (2026-12-03). The Founder verified the live `?v=6` safe-area fix on an iPhone 18 Pro in Home Screen standalone mode; no top-area obstruction or display issue was observed. No further safe-area implementation is required. Retain this scenario in JTF-11 regression testing. |
 | JTF-6 | Refund amount integrity | New product work (not the historical DISCOVERY-001 handoff). Scope must be agreed before implementation; see the assessment. |
 | JTF-7 | Transaction status consistency | Addresses the overlapping `registered` flag and `status` field. |
 | JTF-8 | Estimate transparency | Tighten honesty of 估計 / Estimate; do not present estimates as guarantees. |
 | JTF-9 | Operator data governance | Process and product rules for sourced, dated, non-invented operator data. |
-| JTF-10 | Data loss protection | On-device; must remain compatible with existing JSON backups if DEC-006 is approved. |
-| JTF-11 | Testing and release workflow | Must describe the real deploy constraint (no CI today; GitHub connector cannot push). |
+| JTF-10 | Data loss protection | On-device; must remain compatible with existing JSON backups (**DEC-006** approved). Batch A plan written; implementation not yet authorised. |
+| JTF-11 | Testing and release workflow | Must describe the real deploy constraint (no CI today; GitHub connector cannot push). Include the JTF-5 iPhone 18 Pro Home Screen safe-area scenario in regression testing. Batch A plan written; implementation not yet authorised. |
 
-Full feasibility, complexity, dependencies, migration risks, implementation approach and acceptance tests: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md).
+Full feasibility, complexity, dependencies, migration risks, implementation approach and acceptance tests: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md). Batch A (JTF-10, JTF-11) detailed plan: [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md).
 
 ---
 
@@ -73,7 +73,7 @@ Full feasibility, complexity, dependencies, migration risks, implementation appr
 
 ## Sprint 4 — Public Beta
 
-**PROVISIONAL.** If proposed DEC-009 is approved, this beta ships before paid features.
+**PROVISIONAL.** DEC-009 is approved: this public beta ships before monetisation infrastructure.
 
 | ID | Item |
 |---|---|
@@ -84,7 +84,7 @@ Full feasibility, complexity, dependencies, migration risks, implementation appr
 | JTF-27 | Privacy-conscious analytics |
 | JTF-28 | Willingness-to-pay research |
 
-**Sequencing notes:** JTF-25 is the appropriate home for a commercial terms of use and estimate liability language; JTF-8 can tighten in-app copy earlier, but is not a legal policy. JTF-27 implies network I/O and possibly a backend, which would need a design that does not silently abandon local-first (proposed DEC-004). Treat JTF-27 as requiring a technical design review before any implementation, not as a small script tag. JTF-26 should target Hong Kong and Taiwan travellers. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2.
+**Sequencing notes:** JTF-25 is the appropriate home for a commercial terms of use and estimate liability language; JTF-8 can tighten in-app copy earlier, but is not a legal policy. JTF-27 implies network I/O and possibly a backend, which would need a design that does not silently abandon local-first (**DEC-004** approved). Treat JTF-27 as requiring a technical design review before any implementation, not as a small script tag. JTF-26 should target Hong Kong and Taiwan travellers. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2.
 
 ---
 
@@ -97,7 +97,7 @@ Full feasibility, complexity, dependencies, migration risks, implementation appr
 - Payment infrastructure
 - Commercial hosting
 
-These are incompatible with a naïve extension of the current static, no-backend app. Accounts, payments, and any cloud AI path require a new architecture and privacy review. If DEC-009 and DEC-010 are approved, paid features follow a public beta, and essential refund information, data recovery and basic risk warnings stay available to free users. “Essential” must be defined before a paywall is designed.
+These are incompatible with a naïve extension of the current static, no-backend app. Accounts, payments, and any cloud AI path require a new architecture and privacy review. DEC-009 and DEC-010 are approved: paid features follow a public beta, and essential features stay available to free users. The **exact** essential-free list is still Proposed (see the Decision Log); it must be confirmed before a paywall is designed. Premium allocation and pricing remain not decided.
 
 ## Phase 3 — Growth
 
@@ -114,6 +114,7 @@ Cloud synchronisation would end the current “data never leaves the device” m
 
 ## What this roadmap does not authorise
 
-- Starting Sprint 1 implementation before Founder approval.
-- Implementing country modules, a global framework refactor, native wrappers, or paid features “ahead of the roadmap”.
+- Starting Sprint 1 implementation, or deploying a production change, on the strength of GOV-001 or JTF-5 acceptance alone. Those approvals update decisions and close device verification; they are not a coding go-ahead. Await a final Sprint 1 implementation approval.
+- Implementing country modules, a global framework refactor, native wrappers, monetisation infrastructure, or paid features “ahead of the roadmap”.
 - Inventing operator fees or treating estimates as payouts in order to occupy the “Save Money” pillar.
+- Collecting passport, card or bank credentials, or adding in-app operator registration (DEC-007, DEC-008).

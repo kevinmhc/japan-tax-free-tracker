@@ -2,8 +2,10 @@
 
 **對象：** 創辦人／產品負責人（Kevin）  
 **日期：** 2026 年 12 月 3 日（香港時間）  
-**狀態：** 文件定稿，等你交俾 Product Manager。呢份摘要唔取代英文主報告。  
-**範圍：** 只建立而家個產品基線。呢次**無改過** App 功能，亦未上傳 GitHub。
+**狀態：** DISCOVERY-001 基線摘要（2026-12-03）。之後嘅策略同決策以英文文件為準。  
+**範圍：** 呢份摘要本身係基線快照。App 功能無改過。
+
+**後續狀態（同一日，香港時間）：** 創辦人已按 GOV-001 批准經營原則 DEC-004 至 DEC-010。JTF-5（iPhone 18 Pro 主畫面獨立模式安全區）已於 2026-12-03 **通過並關閉**，頂部無被遮住，唔使再改安全區。Sprint 1 Batch A（JTF-10、JTF-11）只有計劃，**未批准實作或上線**。詳見 [`DECISION_LOG.md`](./DECISION_LOG.md)、[`BACKLOG.md`](./BACKLOG.md)、[`BATCH-A-IMPLEMENTATION-PLAN.md`](./BATCH-A-IMPLEMENTATION-PLAN.md)。
 
 ---
 
@@ -37,7 +39,7 @@ Japan Tax-Free Tracker 係一個**私人、單機、可加到 iPhone 主畫面**
 
 ## 未完成／要你確認
 
-- **JTF-5（未完成）：** 安全區修正已上線（`?v=6`），但只喺模擬器試過。請你喺 iPhone 18 Pro 主畫面 App 下拉重新整理（或刪咗圖示再由 Safari 加返），話我知頂部仲會唔會被 Dynamic Island 遮住。
+- **JTF-5（已通過／關閉，2026-12-03）：** 安全區修正已上線（`?v=6`）。創辦人已喺 iPhone 18 Pro 主畫面獨立模式確認，頂部無被遮住。唔使再改安全區；之後回歸測試要包括呢個情境。
 - 手續費同公司資料嘅研究日期係 **2026 年 12 月 1 日（東京時間）**，之後可能已過時。
 - 研究原稿（`research.md`、`operators.md`、`operator-comparison.md`）同測試檔而家只喺本機工作區，**未入公開 GitHub repo**。
 - 上架 App Store 只係傾過，**未決定做 native app**。工程建議先做好主畫面網頁 App；薄殼包裝網站有機會被 Apple 以 Guideline 4.2 拒絕；開發者帳號每年約 US$99。
