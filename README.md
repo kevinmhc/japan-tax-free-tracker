@@ -10,6 +10,8 @@ Assets are cache-busted with `?v=6`. After an update, do a refresh if a tab or s
 
 A product and engineering baseline, including architecture, data model, sources, known limitations and deployment notes, is in [`docs/DISCOVERY-001-product-baseline.md`](docs/DISCOVERY-001-product-baseline.md). A short Traditional Chinese summary is in [`docs/EXECUTIVE-SUMMARY.zh-Hant.md`](docs/EXECUTIVE-SUMMARY.zh-Hant.md).
 
+The approved strategic baseline, proposed operating constraints, provisional roadmap, decision log, backlog and Sprint 1 technical assessment are in [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/DECISION_LOG.md`](docs/DECISION_LOG.md), [`docs/BACKLOG.md`](docs/BACKLOG.md) and [`docs/SPRINT-1-TECHNICAL-ASSESSMENT.md`](docs/SPRINT-1-TECHNICAL-ASSESSMENT.md).
+
 ## Privacy
 
 All data stays in this browser’s `localStorage` on your device. Nothing is uploaded. **Do not enter passport, card, or bank numbers.** The published page is an empty tool with no personal data.
