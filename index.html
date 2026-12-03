@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>免稅退稅紀錄</title>
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
   <style>
     /* Fallback if a stale stylesheet is ever used with this HTML. */
     :root {
@@ -79,6 +79,11 @@
   </button>
 
   <div class="page">
+    <div id="recovery-banner" class="recovery-banner" hidden role="alert">
+      <p id="recovery-banner-text"></p>
+      <button type="button" class="btn-secondary" id="btn-recovery-open" data-i18n="recovery.review">檢查恢復</button>
+    </div>
+    <p id="save-error" class="save-banner" hidden role="alert"></p>
     <div id="view-purchases" class="view" data-view="purchases">
       <aside class="banner" role="note" data-i18n="banner">托運行李前，先在海關機或 Visit Japan Web 完成核對。</aside>
 
@@ -183,6 +188,7 @@
         <button type="button" class="btn-danger-ghost" id="btn-clear" data-i18n="app.clear">全部清除</button>
       </div>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <p class="footer-note" id="backup-honest" data-i18n="backup.honest">你可以保存同搬去另一部裝置嘅，只有你匯出嘅 JSON 檔。「上次成功儲存」只係呢部裝置上一次寫入成功嘅副本，唔係完整歷史。如果瀏覽器入面呢個網站嘅資料被清走，呢份副本都會冇。</p>
       <p class="footer-note settings-privacy" data-i18n="app.privacy">資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
     </div>
 
@@ -363,18 +369,69 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
       <h2 id="import-title" data-i18n="import.title">匯入備份</h2>
       <p id="import-summary"></p>
-      <div class="modal-actions">
-        <button type="button" class="btn-secondary" id="btn-import-cancel" data-i18n="import.cancel">取消</button>
-        <button type="button" class="btn-secondary" id="btn-import-merge" data-i18n="import.merge">合併</button>
-        <button type="button" class="btn-primary" id="btn-import-replace" data-i18n="import.replace">全部取代</button>
+      <div id="import-choose">
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="btn-import-cancel" data-i18n="import.cancel">取消</button>
+          <button type="button" class="btn-secondary" id="btn-import-merge" data-i18n="import.merge">合併</button>
+          <button type="button" class="btn-primary" id="btn-import-replace" data-i18n="import.replace">全部取代</button>
+        </div>
+      </div>
+      <div id="import-confirm" hidden>
+        <p data-i18n="import.replaceWarning">全部取代會覆蓋此裝置上嘅購物紀錄。如果你之後可能要用，請先匯出 JSON，然後先確認取代。</p>
+        <div class="modal-actions stack">
+          <button type="button" class="btn-secondary" id="btn-import-export" data-i18n="import.exportFirst">先匯出現有紀錄</button>
+          <button type="button" class="btn-secondary" id="btn-import-back" data-i18n="import.back">返回</button>
+          <button type="button" class="btn-primary" id="btn-import-replace-confirm" data-i18n="import.replaceConfirmBtn">確認取代</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <script src="i18n.js?v=6"></script>
-  <script src="operators-data.js?v=6"></script>
-  <script src="jsqr.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <div class="modal-root" id="recovery-modal" hidden>
+    <div class="modal-backdrop" id="recovery-backdrop"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
+      <h2 id="recovery-title" data-i18n="recovery.title">此裝置上嘅紀錄需要檢查</h2>
+      <p id="recovery-detail"></p>
+      <p class="footer-note" id="recovery-honest" data-i18n="recovery.honest">「上次成功儲存」只係呢部裝置上一次寫入成功嘅副本，唔係完整歷史，亦唔可以搬去另一部手機。如果瀏覽器入面呢個網站嘅資料被清走，呢份副本都會冇。唯一可以自己保存嘅，係你下載或匯出嘅 JSON 檔。</p>
+      <label class="ack-row" for="recovery-ack">
+        <input type="checkbox" id="recovery-ack">
+        <span data-i18n="recovery.ack">我明白未下載嘅資料可能無法還原，確認後會覆蓋此裝置上嘅原文。</span>
+      </label>
+      <p id="recovery-error" class="field-warn" hidden></p>
+      <div class="modal-actions stack">
+        <button type="button" class="btn-secondary" id="btn-recovery-download" data-i18n="recovery.download">下載原始資料</button>
+        <button type="button" class="btn-secondary" id="btn-recovery-restore" data-i18n="recovery.restore">恢復上次成功儲存</button>
+        <button type="button" class="btn-secondary" id="btn-recovery-retry" data-i18n="recovery.retry">再試讀取</button>
+        <button type="button" class="btn-secondary" id="btn-recovery-keep" data-i18n="recovery.keep" hidden>保留讀到嘅紀錄</button>
+        <button type="button" class="btn-danger-ghost" id="btn-recovery-discard" data-i18n="recovery.discard">放棄並清空</button>
+        <button type="button" class="btn-text" id="btn-recovery-close" data-i18n="recovery.close">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-root" id="clear-modal" hidden>
+    <div class="modal-backdrop" id="clear-backdrop"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clear-title">
+      <h2 id="clear-title" data-i18n="clear.title">全部清除</h2>
+      <p data-i18n="clear.body">呢步會刪除此裝置上嘅購物紀錄，以及本機恢復副本（上次成功儲存，同未能讀取嘅原文）。語言設定會保留。未匯出嘅資料將無法在此裝置還原。</p>
+      <p class="footer-note" data-i18n="clear.honest">本機恢復副本唔係完整歷史，亦唔可以搬去另一部手機。唯一可以帶走嘅副本係你匯出嘅 JSON 檔。</p>
+      <label class="ack-row" for="clear-ack">
+        <input type="checkbox" id="clear-ack">
+        <span data-i18n="clear.ack">我明白未匯出嘅紀錄會從此裝置刪除，包括本機恢復副本。</span>
+      </label>
+      <p id="clear-result" class="field-warn" hidden></p>
+      <div class="modal-actions stack">
+        <button type="button" class="btn-secondary" id="btn-clear-export" data-i18n="clear.export">先匯出 JSON</button>
+        <button type="button" class="btn-secondary" id="btn-clear-cancel" data-i18n="clear.cancel">取消</button>
+        <button type="button" class="btn-danger-ghost" id="btn-clear-confirm" data-i18n="clear.confirm" disabled>刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="i18n.js?v=7"></script>
+  <script src="operators-data.js?v=7"></script>
+  <script src="jsqr.js?v=7"></script>
+  <script src="app.js?v=7"></script>
   <script>
     /* Failsafe if a stale cached app.js has no tab handlers. */
     (function () {

@@ -12,7 +12,7 @@ There is no continuous deployment. Public GitHub Pages is not a commercial SLA. 
 
 - Docs-only changes do **not** bump `?v=`.
 - If `styles.css`, `i18n.js`, `operators-data.js`, `jsqr.js`, `app.js`, or HTML behaviour that depends on a cached copy of those files changes, bump `?v=N` to the next integer on **every** one of those references in `index.html` in the same change. Update the README and `tests/test-tracker.mjs` (`EXPECTED_ASSET_VERSION`) to the same token.
-- Do not deploy a commit where those tokens disagree. On the Batch A development branch the release candidate is `?v=7` only after the application files and the HTML references are updated together.
+- Do not deploy a commit where those tokens disagree. The Batch A development branch release candidate uses `?v=7` on every cache-busted reference together.
 - Production `main` remains `?v=6` until release approval.
 
 ## Before changing files

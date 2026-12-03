@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
 /** Bump together with every cache-busted asset reference in index.html. */
-const EXPECTED_ASSET_VERSION = "6";
+const EXPECTED_ASSET_VERSION = "7";
 const unitOnly = process.argv.includes("--unit");
 
 const API = require(join(SITE_ROOT, "app.js"));
@@ -294,6 +294,259 @@ const manual = OP.estimateNetRefund({ shop: "UNIQLO", amount: 11000, tax: 1000, 
 eq(manual.netMin, 950, "manual 5% of tax replaces shop fee → net ¥950");
 
 eq(API.parseImport(JSON.stringify({ version: 1, purchases: [v1Record] })).purchases[0].id, "x", "v1 import keeps id");
+
+console.log("\n=== Recovery, import safety, rollback ===\n");
+
+function installMemoryStorage(seed, hooks) {
+  const mem = Object.assign({}, seed || {});
+  const gate = hooks || {};
+  globalThis.localStorage = {
+    getItem(key) {
+      if (gate.throwGet) throw new Error("get-failed");
+      return Object.prototype.hasOwnProperty.call(mem, key) ? mem[key] : null;
+    },
+    setItem(key, value) {
+      if (typeof gate.throwSet === "function" && gate.throwSet(key)) throw new Error("set-failed");
+      mem[key] = String(value);
+    },
+    removeItem(key) {
+      if (typeof gate.throwRemove === "function" && gate.throwRemove(key)) throw new Error("remove-failed");
+      delete mem[key];
+    }
+  };
+  return mem;
+}
+
+function samplePurchase(over) {
+  return Object.assign({
+    id: "sample-1",
+    shop: "Sample Shop",
+    date: "2026-11-01",
+    amount: 11000,
+    tax: 1000,
+    operator: "J-TaxRefund",
+    operatorOther: "",
+    registered: false,
+    operatorDeadline: "",
+    status: "not_registered",
+    notes: "synthetic",
+    trip: "",
+    scannedUrl: "",
+    refundMethod: "card",
+    feePercent: ""
+  }, over || {});
+}
+
+function sampleStore(list) {
+  return {
+    version: 2,
+    purchases: list || [samplePurchase()],
+    departureDate: "2026-12-20",
+    airport: "kansai",
+    checks: { "customs-kiosk": true },
+    groupBy: "date"
+  };
+}
+
+/** Previous-version reader: accepts the primary JSON only and ignores side keys. */
+function readPrimaryAsPreviousVersion(raw) {
+  if (!raw) return { purchases: [] };
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    return { purchases: [] };
+  }
+  if (!data || typeof data !== "object" || !Array.isArray(data.purchases)) return { purchases: [] };
+  return {
+    version: data.version,
+    purchases: data.purchases.map((row) => API.normalizePurchase(row, false)).filter(Boolean)
+  };
+}
+
+function assertNoSecretFields(value, label) {
+  const keys = [];
+  (function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    Object.keys(node).forEach((key) => {
+      keys.push(key);
+      walk(node[key]);
+    });
+  })(value);
+  ["passport", "passportNumber", "cardNumber", "pan", "cvv", "cvc", "bankAccount", "iban", "accountNumber"].forEach((secret) => {
+    assert(!keys.some((key) => key.toLowerCase() === secret.toLowerCase()), label + " has no " + secret);
+  });
+}
+
+eq(API.SCHEMA_VERSION, 2, "schema version stays 2");
+eq(API.STORAGE_KEY, "japan-tax-free-purchases-v1", "primary key is not renamed");
+eq(API.LAST_GOOD_KEY, "japan-tax-free-purchases-v1-last-good", "last-good key name");
+eq(API.CORRUPT_KEY, "japan-tax-free-purchases-v1-corrupt", "corrupt key name");
+
+installMemoryStorage({});
+let loaded = API.loadStore();
+eq(loaded.status, "empty", "missing key is an empty store");
+assert(loaded.ok && !loaded.recovery.active, "missing key is not recovery");
+
+installMemoryStorage({});
+globalThis.localStorage.getItem = () => { throw new Error("denied"); };
+loaded = API.loadStore();
+eq(loaded.status, "storage-error", "storage-access failure is not a missing store");
+assert(loaded.recovery.active && loaded.recovery.kind === "storage", "storage failure stays in recovery");
+
+const good = sampleStore();
+const rawGood = JSON.stringify({
+  version: 2,
+  purchases: good.purchases,
+  departureDate: good.departureDate,
+  airport: good.airport,
+  checks: good.checks,
+  groupBy: good.groupBy
+});
+let mem = installMemoryStorage({ [API.STORAGE_KEY]: rawGood });
+loaded = API.loadStore();
+eq(loaded.status, "ok", "valid v2 store loads");
+eq(loaded.store.purchases[0].shop, "Sample Shop", "valid store keeps the shop");
+eq(mem[API.STORAGE_KEY], rawGood, "loading a valid store does not rewrite it");
+
+const broken = "{not-json";
+mem = installMemoryStorage({ [API.STORAGE_KEY]: broken });
+loaded = API.loadStore();
+eq(loaded.status, "corrupt", "invalid JSON enters recovery");
+assert(loaded.store.purchases.length === 0 && loaded.status !== "empty", "corrupt JSON is not presented as an empty store");
+eq(mem[API.STORAGE_KEY], broken, "corrupt primary is not overwritten on load");
+eq(mem[API.CORRUPT_KEY], broken, "corrupt raw string is retained");
+let blocked = API.saveStore(sampleStore());
+assert(!blocked.ok && blocked.code === "recovery-active", "normal writes are blocked during recovery");
+eq(mem[API.STORAGE_KEY], broken, "blocked write leaves the original payload");
+let unacked = API.discardRecovery(false);
+assert(!unacked.ok && unacked.code === "ack-required", "discard requires acknowledgement");
+eq(mem[API.STORAGE_KEY], broken, "unacknowledged discard does not overwrite");
+
+const shaped = JSON.stringify({ version: 2, note: "no purchases array" });
+mem = installMemoryStorage({ [API.STORAGE_KEY]: shaped });
+loaded = API.loadStore();
+eq(loaded.status, "corrupt", "object without a purchases array enters recovery");
+eq(mem[API.CORRUPT_KEY], shaped, "ill-shaped raw string is retained");
+
+const partialRaw = JSON.stringify({
+  version: 2,
+  purchases: [samplePurchase(), { shop: "" }, "not-a-record"],
+  departureDate: "",
+  airport: "",
+  checks: {},
+  groupBy: "date"
+});
+mem = installMemoryStorage({ [API.STORAGE_KEY]: partialRaw });
+loaded = API.loadStore();
+eq(loaded.status, "partial", "invalid rows are not silently dropped");
+eq(loaded.recovery.invalidCount, 2, "invalid row count is disclosed");
+eq(loaded.recovery.validCount, 1, "valid row count is disclosed");
+eq(loaded.recovery.totalCount, 3, "total row count is disclosed");
+eq(loaded.store.purchases.length, 0, "partial load does not install a cleaned list");
+eq(mem[API.STORAGE_KEY], partialRaw, "partial load keeps the original payload");
+unacked = API.acceptReadableRecords(false);
+assert(!unacked.ok && unacked.code === "ack-required", "keeping readable rows requires acknowledgement");
+eq(mem[API.STORAGE_KEY], partialRaw, "unacknowledged keep does not overwrite");
+const kept = API.acceptReadableRecords(true);
+assert(kept.ok && kept.kept === 1 && kept.dropped === 2, "acknowledged keep reports the dropped rows");
+eq(JSON.parse(mem[API.STORAGE_KEY]).purchases.length, 1, "acknowledged keep writes only readable rows");
+eq(JSON.parse(mem[API.STORAGE_KEY]).purchases[0].shop, "Sample Shop", "kept row is the valid synthetic shop");
+
+mem = installMemoryStorage({ [API.STORAGE_KEY]: broken, [API.LAST_GOOD_KEY]: rawGood });
+loaded = API.loadStore();
+eq(loaded.status, "corrupt", "corrupt primary still enters recovery when last-good exists");
+const restored = API.restoreLastGood();
+assert(restored.ok, "last-good restore succeeds");
+eq(restored.store.purchases[0].shop, "Sample Shop", "restore returns the snapshot");
+eq(JSON.parse(mem[API.STORAGE_KEY]).purchases[0].shop, "Sample Shop", "restore writes the snapshot to the primary");
+loaded = API.loadStore();
+eq(loaded.status, "ok", "restored primary loads as a normal store");
+
+const saveHooks = {};
+mem = installMemoryStorage({ [API.STORAGE_KEY]: rawGood, [API.LAST_GOOD_KEY]: rawGood }, saveHooks);
+API.loadStore();
+saveHooks.throwSet = (key) => key === API.STORAGE_KEY;
+const failedSave = API.saveStore(sampleStore([samplePurchase({ shop: "Should Not Persist", id: "nope" })]));
+assert(!failedSave.ok && failedSave.code === "write-failed" && !failedSave.lastGoodUpdated, "primary write failure does not update last-good");
+eq(JSON.parse(mem[API.STORAGE_KEY]).purchases[0].shop, "Sample Shop", "failed save leaves the stored shop");
+eq(mem[API.LAST_GOOD_KEY], rawGood, "failed save leaves the previous last-good");
+saveHooks.throwSet = (key) => key === API.LAST_GOOD_KEY;
+const partialSnap = API.saveStore(sampleStore());
+assert(partialSnap.ok && partialSnap.persisted && !partialSnap.lastGoodUpdated, "last-good write failure still keeps the primary save");
+eq(JSON.parse(mem[API.STORAGE_KEY]).purchases[0].shop, "Sample Shop", "primary save stands when last-good cannot be written");
+
+mem = installMemoryStorage({});
+API.loadStore();
+const saved = API.saveStore(sampleStore());
+assert(saved.ok && saved.lastGoodUpdated, "successful save updates last-good");
+eq(mem[API.LAST_GOOD_KEY], mem[API.STORAGE_KEY], "last-good matches the primary payload");
+const primaryParsed = JSON.parse(mem[API.STORAGE_KEY]);
+eq(Object.keys(primaryParsed).sort().join(","), "airport,checks,departureDate,groupBy,purchases,version", "saved primary keys stay compatible");
+eq(primaryParsed.version, 2, "saved schema version is 2");
+const previous = readPrimaryAsPreviousVersion(mem[API.STORAGE_KEY]);
+eq(previous.purchases.length, 1, "previous version can read purchases saved by this version");
+eq(previous.purchases[0].shop, "Sample Shop", "previous version keeps the shop");
+assertNoSecretFields(primaryParsed, "primary");
+assertNoSecretFields(JSON.parse(mem[API.LAST_GOOD_KEY]), "last-good");
+
+const beforeImport = mem[API.STORAGE_KEY];
+const badImportKey = API.parseImport("{not json");
+assert(!badImportKey.ok && badImportKey.error === "import.errorJson", "invalid JSON import returns a message key");
+eq(mem[API.STORAGE_KEY], beforeImport, "a failed import parse does not change stored records");
+const shapeImport = API.parseImport(JSON.stringify({ version: 2 }));
+assert(!shapeImport.ok && shapeImport.error === "import.errorShape", "missing purchases array is a message key");
+
+const withLang = API.parseImport(JSON.stringify({ version: 2, uiLang: "en", purchases: [samplePurchase()], extra: true }));
+assert(withLang.ok && withLang.extras.uiLang === "en", "v2 file with uiLang imports");
+eq(API.languageFromImport("replace", withLang.extras), "en", "uiLang applies on replace");
+eq(API.languageFromImport("merge", withLang.extras), "", "uiLang does not apply on merge");
+const withoutLang = API.parseImport(JSON.stringify({ version: 2, purchases: [samplePurchase()] }));
+assert(withoutLang.ok && !withoutLang.extras.uiLang, "v2 file without uiLang still imports");
+const badLang = API.parseImport(JSON.stringify({ version: 2, uiLang: "fr", purchases: [samplePurchase()] }));
+assert(badLang.ok && !badLang.extras.uiLang, "invalid uiLang is ignored");
+const v1Array = API.parseImport(JSON.stringify([samplePurchase()]));
+assert(v1Array.ok && v1Array.purchases.length === 1 && !v1Array.extras.uiLang, "v1 array backup still imports");
+const exported = API.exportPayload(sampleStore(), new Date("2026-12-03T00:00:00.000Z"));
+assert(exported.uiLang === "zh" || exported.uiLang === "en", "export may include uiLang");
+assertNoSecretFields(exported, "export");
+const legacyReadable = readPrimaryAsPreviousVersion(JSON.stringify(exported));
+eq(legacyReadable.purchases.length, 1, "a backup that includes uiLang is still readable as purchases");
+
+mem["japan-tax-free-ui-lang"] = "en";
+const clearHooks = {};
+const clearMem = installMemoryStorage({
+  [API.STORAGE_KEY]: mem[API.STORAGE_KEY],
+  [API.LAST_GOOD_KEY]: mem[API.LAST_GOOD_KEY],
+  [API.CORRUPT_KEY]: broken,
+  "japan-tax-free-ui-lang": "en"
+}, clearHooks);
+API.loadStore();
+clearHooks.throwRemove = (key) => key === API.LAST_GOOD_KEY;
+const incomplete = API.clearStoredData();
+assert(incomplete.primaryCleared && incomplete.complete === false, "clear does not report completion when a recovery copy remains");
+assert(clearMem[API.LAST_GOOD_KEY], "failed cleanup leaves the recovery copy");
+eq(JSON.parse(clearMem[API.STORAGE_KEY]).purchases.length, 0, "primary list is emptied even when cleanup is incomplete");
+eq(clearMem["japan-tax-free-ui-lang"], "en", "incomplete clear still keeps language");
+clearHooks.throwRemove = null;
+const completed = API.clearStoredData();
+assert(completed.complete === true, "clear completes when recovery copies can be removed");
+assert(!clearMem[API.LAST_GOOD_KEY] && !clearMem[API.CORRUPT_KEY], "complete clear removes both recovery copies");
+eq(clearMem["japan-tax-free-ui-lang"], "en", "complete clear keeps the language preference");
+
+I18N.setLang("zh");
+assert(I18N.t("import.errorJson").includes("JSON"), "Chinese invalid-JSON error is localised");
+assert(I18N.t("recovery.corrupt").includes("未有紀錄"), "Chinese recovery copy distinguishes a missing store");
+I18N.setLang("en");
+assert(/not valid JSON/i.test(I18N.t("import.errorJson")), "English invalid-JSON error is localised");
+assert(/could not be read/i.test(I18N.t("recovery.corrupt")), "English recovery copy says the data could not be read");
+assert(/not the same as having no records/i.test(I18N.t("recovery.storage")), "English storage failure is not described as an empty store");
+assert(!/icloud|google drive|dropbox/i.test(I18N.t("recovery.honest") + I18N.t("backup.honest")), "honesty copy does not name a cloud drive");
+I18N.setLang("zh");
 
 console.log("\n=== Static file checks ===\n");
 
@@ -800,6 +1053,9 @@ try {
   assert(await page.locator("#btn-export").isVisible(), "export control is in settings");
   assert(await page.locator("#btn-import").isVisible(), "import control is in settings");
   assert(await page.locator("#lang-select").isVisible(), "language setting is visible");
+  const honest = await page.locator("#backup-honest").innerText();
+  assert(honest.length > 20, "settings explain that last-good is not a portable backup");
+  assert(!/icloud|google drive|dropbox/i.test(honest), "settings do not name a cloud drive");
   const downloadPromise = page.waitForEvent("download");
   await page.click("#btn-export");
   const download = await downloadPromise;
@@ -808,6 +1064,7 @@ try {
   const exported = JSON.parse(readFileSync(exportPath, "utf8"));
   assert(Array.isArray(exported.purchases) && exported.purchases.length === 2, "export has 2 purchases");
   eq(exported.version, 2, "export is schema v2");
+  assert(exported.uiLang === "zh" || exported.uiLang === "en", "export includes uiLang");
   assert(exported.purchases.every((p) => "refundMethod" in p && "trip" in p && "scannedUrl" in p), "export includes v2 purchase fields");
 
   await page.click("#btn-settings-done");
@@ -827,17 +1084,41 @@ try {
   await page.waitForSelector("#import-modal[hidden]", { state: "attached" });
   eq(await page.locator(".purchase-card").count(), 3, "merge added exported records (1 existing + 2 imported)");
 
+  const badMessage = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("bad import dialog did not appear")), 5000);
+    page.once("dialog", async (dialog) => {
+      clearTimeout(timer);
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    });
+    page.setInputFiles("#import-file", {
+      name: "bad.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{not json")
+    }).catch(reject);
+  });
+  assert(/JSON/.test(badMessage), "bad import error is localised: " + badMessage);
+  eq(await page.locator(".purchase-card").count(), 3, "failed import keeps the existing cards");
+
   await page.setInputFiles("#import-file", exportPath);
   await page.waitForSelector("#import-modal:not([hidden])");
-  page.once("dialog", (d) => d.accept());
   await page.click("#btn-import-replace");
+  await page.waitForSelector("#import-confirm:not([hidden])");
+  assert(await page.locator("#btn-import-export").isVisible(), "replace offers export before overwrite");
+  await page.click("#btn-import-replace-confirm");
   await page.waitForFunction(() => document.querySelectorAll(".purchase-card").length === 2);
   eq(await page.locator(".purchase-card").count(), 2, "replace restored the 2 exported records");
 
-  page.once("dialog", (d) => d.accept());
+  await page.evaluate((key) => localStorage.setItem(key, "zh"), "japan-tax-free-ui-lang");
   await page.click("#btn-settings");
   await page.waitForSelector("#view-settings:not([hidden])");
   await page.click("#btn-clear");
+  await page.waitForSelector("#clear-modal:not([hidden])");
+  assert(await page.locator("#btn-clear-confirm").isDisabled(), "clear waits for acknowledgement");
+  await page.check("#clear-ack");
+  await page.click("#btn-clear-confirm");
+  await page.waitForSelector("#clear-modal[hidden]", { state: "attached" });
   await page.click("#btn-settings-done");
   await page.waitForSelector("#view-purchases:not([hidden])");
   await page.waitForSelector("#empty-state:not([hidden])");
@@ -847,6 +1128,12 @@ try {
   const stored = await page.evaluate((key) => localStorage.getItem(key), API.STORAGE_KEY);
   const parsed = stored ? JSON.parse(stored) : { purchases: [] };
   eq(parsed.purchases.length, 0, "localStorage has no purchases after clear");
+  const langLeft = await page.evaluate((key) => localStorage.getItem(key), "japan-tax-free-ui-lang");
+  eq(langLeft, "zh", "clear keeps the language preference");
+  const lastLeft = await page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
+  assert(!lastLeft, "clear removes the last-good copy");
+  const corruptLeft = await page.evaluate((key) => localStorage.getItem(key), API.CORRUPT_KEY);
+  assert(!corruptLeft, "clear removes the corrupt copy");
 
   assert(pageErrors.length === 0, "no page JS errors: " + JSON.stringify(pageErrors));
   assert(consoleErrors.length === 0, "no console errors: " + JSON.stringify(consoleErrors));
@@ -906,6 +1193,121 @@ try {
   await page.waitForTimeout(200);
   await page.screenshot({ path: artifact("v3-en.png"), fullPage: false });
   await context.close();
+
+  const recovery = await newMobilePage("light");
+  await recovery.page.goto(origin + "/", { waitUntil: "networkidle" });
+  await recovery.page.evaluate((keys) => {
+    const lastGood = {
+      version: 2,
+      departureDate: "",
+      airport: "",
+      checks: {},
+      groupBy: "date",
+      purchases: [{
+        id: "sample-1",
+        shop: "Sample Shop",
+        date: "2026-11-01",
+        amount: 11000,
+        tax: 1000,
+        operator: "J-TaxRefund",
+        operatorOther: "",
+        registered: false,
+        operatorDeadline: "",
+        status: "not_registered",
+        notes: "synthetic",
+        trip: "",
+        scannedUrl: "",
+        refundMethod: "card",
+        feePercent: ""
+      }]
+    };
+    localStorage.setItem(keys.last, JSON.stringify(lastGood));
+    localStorage.setItem(keys.primary, "{not-json");
+    localStorage.setItem("japan-tax-free-ui-lang", "zh");
+  }, { primary: API.STORAGE_KEY, last: API.LAST_GOOD_KEY });
+  await recovery.page.reload({ waitUntil: "networkidle" });
+  assert(await recovery.page.locator("#recovery-banner").isVisible(), "recovery banner is visible for a corrupt store");
+  assert(await recovery.page.locator("#empty-state").isHidden(), "a corrupt store is not shown as an ordinary empty list");
+  await recovery.page.click("#btn-recovery-open");
+  await recovery.page.waitForSelector("#recovery-modal:not([hidden])");
+  const zhDetail = await recovery.page.locator("#recovery-detail").innerText();
+  assert(zhDetail.includes("未有紀錄"), "Chinese recovery copy distinguishes a missing store: " + zhDetail);
+  const zhHonest = await recovery.page.locator("#recovery-honest").innerText();
+  assert(!/icloud|google drive|dropbox/i.test(zhHonest), "recovery dialog does not name a cloud drive");
+  await recovery.page.screenshot({ path: artifact("recovery-zh.png"), fullPage: false });
+  await recovery.page.evaluate(() => window.TaxFreeTracker.applyLanguage("en"));
+  const enDetail = await recovery.page.locator("#recovery-detail").innerText();
+  assert(/could not be read/i.test(enDetail), "English recovery copy says the data could not be read: " + enDetail);
+  await recovery.page.screenshot({ path: artifact("recovery-en.png"), fullPage: false });
+  await recovery.page.click("#btn-recovery-restore");
+  await recovery.page.waitForSelector("#recovery-modal[hidden]", { state: "attached" });
+  await recovery.page.waitForSelector(".purchase-card");
+  assert((await recovery.page.locator(".purchase-card").innerText()).includes("Sample Shop"), "restore shows the synthetic last-good shop");
+
+  await recovery.page.evaluate((key) => {
+    localStorage.setItem(key, JSON.stringify({
+      version: 2,
+      purchases: [
+        {
+          id: "sample-1",
+          shop: "Sample Shop",
+          date: "2026-11-01",
+          amount: 11000,
+          tax: 1000,
+          operator: "J-TaxRefund",
+          operatorOther: "",
+          registered: false,
+          operatorDeadline: "",
+          status: "not_registered",
+          notes: "",
+          trip: "",
+          scannedUrl: "",
+          refundMethod: "card",
+          feePercent: ""
+        },
+        { shop: "" }
+      ],
+      departureDate: "",
+      airport: "",
+      checks: {},
+      groupBy: "date"
+    }));
+  }, API.STORAGE_KEY);
+  await recovery.page.reload({ waitUntil: "networkidle" });
+  assert(await recovery.page.locator("#recovery-banner").isVisible(), "partial corruption shows the banner");
+  const partialText = await recovery.page.locator("#recovery-banner").innerText();
+  assert(partialText.includes("1"), "partial banner discloses a count: " + partialText);
+  await recovery.page.click("#btn-add");
+  assert(await recovery.page.locator("#sheet-root").isHidden(), "add does not open the form during recovery");
+  await recovery.page.check("#recovery-ack");
+  await recovery.page.click("#btn-recovery-keep");
+  await recovery.page.waitForSelector(".purchase-card");
+  eq(await recovery.page.locator(".purchase-card").count(), 1, "acknowledged keep leaves the readable synthetic row");
+
+  await recovery.page.evaluate((key) => {
+    const orig = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function (name, value) {
+      if (name === key) throw new Error("quota");
+      return orig(name, value);
+    };
+  }, API.STORAGE_KEY);
+  await recovery.page.click("#btn-add");
+  await recovery.page.waitForSelector("#sheet-root:not([hidden])");
+  await recovery.page.fill("#field-shop", "Should Not Persist");
+  await recovery.page.fill("#field-date", "2026-11-02");
+  await recovery.page.fill("#field-amount", "11000");
+  await recovery.page.fill("#field-tax", "1000");
+  await recovery.page.selectOption("#field-operator", "J-TaxRefund");
+  await recovery.page.click("#btn-save");
+  assert(await recovery.page.locator("#save-error").isVisible(), "failed save shows an error");
+  assert(!(await recovery.page.locator("#purchase-list").innerText()).includes("Should Not Persist"), "failed save does not leave the new row on screen");
+  const stillStored = await recovery.page.evaluate((key) => localStorage.getItem(key), API.STORAGE_KEY);
+  assert(!String(stillStored).includes("Should Not Persist"), "failed save does not write the new row");
+  await recovery.page.click("#btn-cancel");
+  await recovery.page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  await recovery.page.evaluate(() => window.scrollTo(0, 0));
+  await recovery.page.screenshot({ path: artifact("recovery-save-error.png"), fullPage: false });
+  await recovery.context.close();
 
   // Flattened purchases screenshots (light + dark, default Chinese) and gear close-ups
   for (const scheme of ["light", "dark"]) {
