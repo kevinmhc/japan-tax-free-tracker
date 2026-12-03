@@ -1,0 +1,75 @@
+# Release checklist
+
+**Document:** RELEASE.md  
+**Applies to:** Japan Tax-Free Tracker (static site; the repository root is the published site)  
+**Status:** JTF-11 release workflow. This file does not deploy the site.
+
+GitHub Pages production is served from `main`. Until a separate Founder release approval, production stays on cache-bust `?v=6`. Do not merge this work to `main`, do not push commits to `main`, and do not upload a partial asset set to the live site.
+
+There is no continuous deployment. Public GitHub Pages is not a commercial SLA. A large browser upload has previously returned HTTP 400/422 and dropped files. There is no GitHub Actions workflow in this batch (deferred). The checks below are run locally.
+
+## Cache-bust discipline
+
+- Docs-only changes do **not** bump `?v=`.
+- If `styles.css`, `i18n.js`, `operators-data.js`, `jsqr.js`, `app.js`, or HTML behaviour that depends on a cached copy of those files changes, bump `?v=N` to the next integer on **every** one of those references in `index.html` in the same change. Update the README and `tests/test-tracker.mjs` (`EXPECTED_ASSET_VERSION`) to the same token.
+- Do not deploy a commit where those tokens disagree. On the Batch A development branch the release candidate is `?v=7` only after the application files and the HTML references are updated together.
+- Production `main` remains `?v=6` until release approval.
+
+## Before changing files
+
+- Confirm this is docs-only or an application change.
+- Work on a branch other than `main`. `sprint-1-batch-a` is the development branch; implementation commits belong there or on a child branch.
+- Do not add passport, payment-card, or banking fields. Use synthetic test data only. Do not commit personal exports, purchase screenshots, or secrets.
+
+## Test
+
+From a checkout of this repository:
+
+```bash
+node tests/test-tracker.mjs --unit
+```
+
+That runs the unit tests and the static file checks (estimates, import, privacy, matching `?v=N`, safe-area CSS presence, relative icon paths). It does not need a browser. It exits non-zero if an estimate fixture or a privacy assertion fails.
+
+The full suite, when Chromium is available, also runs the browser regression:
+
+```bash
+node tests/test-tracker.mjs
+```
+
+Optional: `CHROME_PATH` points at a Chromium or Chrome binary. Screenshots from the suite are written under `tests/artifacts/` (gitignored). They are synthetic fixtures, not personal data.
+
+Unit and static checks must be green before an application commit is treated as a release candidate. Browser failures are recorded; they are not hidden.
+
+## Safe-area regression (JTF-5, closed)
+
+Do not change safe-area CSS as part of unrelated work. The Playwright `html.simulate-safe-area` hook is a gate, not a substitute for the device.
+
+After any UI, padding, or chrome change, confirm the Home Screen standalone app on an **iPhone 18 Pro** (or the current equivalent iPhone Pro with a Dynamic Island / status-bar inset): the settings gear, the first content, and the tab bar stay clear of the inset, in portrait and in landscape.
+
+## Upload / deploy (only after a separate Founder release approval)
+
+Not authorised for Batch A. When a later release is approved, the real path today is still a signed-in browser upload on github.com into a commit on `main`:
+
+- Upload in **small batches** and wait for each batch to finish.
+- Open the commit file list and confirm every intended path (HTML, CSS, JS, manifest, icons, `.nojekyll`, `docs/` as needed). If a file is missing, make a follow-up commit. Do not leave the live site on a mix of old and new cache-bust tokens.
+- Do not upload personal exports, purchase screenshots, or secrets.
+- Do not assume an automated connector can push, and do not treat a workflow file as a deploy.
+
+## After Pages updates
+
+- Confirm the live HTML references the intended `?v=N` and that every cache-busted asset in that commit matches it.
+- Ask the user to pull-to-refresh the Home Screen app, or delete and re-add the icon from Safari.
+- Spot-check the language toggle, the Operators tab, and add/save on a private device, with dummy data only.
+- If chrome or padding changed, repeat the iPhone 18 Pro Home Screen standalone safe-area check.
+
+## Rollback
+
+Rollback of a production release is **revert or restore the previous commit on `main`**, so the HTML and the assets it references stay paired (a `?v=7` release rolls back to the `?v=6` HTML and assets together).
+
+Rollback must preserve user-data compatibility, not only the application files:
+
+- The primary store stays `japan-tax-free-purchases-v1` at schema version 2. A backup saved by the newer version, including one with the optional `uiLang` field, still imports on the previous version (unknown fields are ignored).
+- The on-device keys `japan-tax-free-purchases-v1-last-good` and `japan-tax-free-purchases-v1-corrupt` are ignored by the previous version. Leave them in place. Do **not** tell the user to clear site data as the default rollback step. Clearing site data deletes the only on-device copies.
+- If someone is in the middle of recovery, export or download the preserved payload before reverting when that is still possible. The previous build cannot show those recovery keys.
+- The only portable copy is a JSON file the user has exported. The last-good key is a best-effort copy of the last successful save on that device, not a history and not a file that moves to another phone.

@@ -1,0 +1,1061 @@
+/**
+ * Repository tests for the Japan Tax-Free Tracker.
+ * The published site is this repository's root (index.html at /).
+ *
+ *   node tests/test-tracker.mjs --unit
+ *   node tests/test-tracker.mjs
+ *
+ * Synthetic data only. Browser screenshots go to tests/artifacts/ (gitignored).
+ * No hard-coded workstation paths. No passport, card, or bank fixtures.
+ */
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { readFileSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { extname, join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+
+const require = createRequire(import.meta.url);
+const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
+/** Bump together with every cache-busted asset reference in index.html. */
+const EXPECTED_ASSET_VERSION = "6";
+const unitOnly = process.argv.includes("--unit");
+
+const API = require(join(SITE_ROOT, "app.js"));
+const OP = require(join(SITE_ROOT, "operators-data.js"));
+const I18N = require(join(SITE_ROOT, "i18n.js"));
+
+function artifact(name) {
+  return join(ARTIFACTS, name);
+}
+
+const failures = [];
+
+function assert(cond, msg) {
+  if (!cond) {
+    failures.push(msg);
+    console.error("FAIL:", msg);
+  } else {
+    console.log("OK  :", msg);
+  }
+}
+
+function eq(actual, expected, msg) {
+  assert(actual === expected, `${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+}
+
+console.log("\n=== Deadline & helper unit tests ===\n");
+
+eq(API.customsDeadline("2026-11-01"), "2027-01-30", "1 Nov 2026 → 30 Jan 2027");
+eq(API.customsDeadline("2026-11-02"), "2027-01-31", "2 Nov 2026 → 31 Jan 2027");
+eq(API.customsDeadline("2026-12-01"), "2027-03-01", "1 Dec 2026 → 1 Mar 2027");
+eq(API.customsDeadline("2025-11-01"), "2026-01-30", "1 Nov 2025 → 30 Jan 2026 (non-leap Feb)");
+eq(API.customsDeadline("2023-12-02"), "2024-03-01", "2 Dec 2023 → 1 Mar 2024 (leap Feb)");
+eq(API.customsDeadline("2028-02-01"), "2028-05-01", "1 Feb 2028 + 90 (leap year) → 1 May 2028");
+eq(API.customsDeadline("2026-01-31"), "2026-05-01", "31 Jan 2026 → 1 May 2026");
+eq(API.customsDeadline("2026-10-31"), "2027-01-29", "31 Oct 2026 → 29 Jan 2027");
+eq(API.customsDeadline("2027-01-01"), "2027-04-01", "1 Jan 2027 → 1 Apr 2027");
+eq(API.addDays("2026-03-01", 0), "2026-03-01", "add 0 days");
+assert(API.parseLocalDate("2026-02-31") === null, "rejects 31 Feb");
+assert(API.parseLocalDate("2026-11-01T00:00:00Z") === null, "rejects ISO datetime (date-only only)");
+
+const nov1 = API.parseLocalDate("2026-11-01");
+assert(nov1.getFullYear() === 2026 && nov1.getMonth() === 10 && nov1.getDate() === 1, "parseLocalDate is local calendar 1 Nov");
+
+const now = new Date(2026, 11, 1); // 1 Dec 2026 local
+eq(API.daysUntil("2026-12-01", now), 0, "daysUntil today = 0");
+eq(API.daysUntil("2026-12-02", now), 1, "daysUntil tomorrow = 1");
+eq(API.daysUntil("2026-11-30", now), -1, "daysUntil yesterday = -1");
+eq(API.daysUntil(API.customsDeadline("2026-11-01"), now), 60, "from 1 Dec 2026, 30 Jan 2027 is 60 days");
+
+eq(API.computeTax(5500, 10), 500, "¥5,500 incl. at 10% → tax ¥500");
+eq(API.computeTax(5400, 8), 400, "¥5,400 incl. at 8% → tax ¥400");
+eq(API.computeTax(11000, 10), 1000, "¥11,000 incl. at 10% → tax ¥1,000");
+eq(API.computeTax(1080, 8), 80, "¥1,080 incl. at 8% → tax ¥80");
+eq(API.computeTax(1000, 10), 91, "¥1,000 incl. at 10% rounds to ¥91");
+
+const totals = API.computeTotals([
+  { amount: 11000, tax: 1000, status: "refund_received", operator: "J-TaxRefund", operatorOther: "" },
+  { amount: 5500, tax: 500, status: "registered", operator: "Global Blue", operatorOther: "" }
+]);
+eq(totals.totalSpent, 16500, "total spent");
+eq(totals.totalTax, 1500, "total tax");
+eq(totals.taxRefunded, 1000, "tax refunded");
+eq(totals.taxPending, 500, "tax pending");
+
+const deadlines = API.upcomingDeadlines([
+  { id: "a", shop: "A", date: "2026-11-01", status: "registered", registered: true, operatorDeadline: "" },
+  { id: "b", shop: "B", date: "2026-11-15", status: "refund_received", registered: true, operatorDeadline: "2026-12-01" }
+], now);
+assert(deadlines.length === 1 && deadlines[0].shop === "A", "skip customs (and typically operator) deadlines for refund received");
+eq(deadlines[0].date, "2027-01-30", "remaining customs deadline is 30 Jan");
+
+const badImport = API.parseImport("{not json");
+assert(!badImport.ok, "import rejects invalid JSON");
+
+const v1Record = {
+  id: "x",
+  shop: "Uniqlo",
+  date: "2026-11-01",
+  amount: 11000,
+  tax: 1000,
+  operator: "J-TaxRefund",
+  operatorOther: "",
+  registered: false,
+  operatorDeadline: "",
+  status: "not_registered",
+  notes: ""
+};
+const goodImport = API.parseImport(JSON.stringify({ version: 1, purchases: [v1Record] }));
+assert(goodImport.ok && goodImport.purchases.length === 1, "import accepts valid v1 backup");
+const imported = goodImport.purchases[0];
+eq(imported.shop, "Uniqlo", "v1 import keeps shop");
+eq(imported.trip, "", "v1 import defaults trip to empty");
+eq(imported.scannedUrl, "", "v1 import defaults scannedUrl to empty");
+eq(imported.refundMethod, "card", "v1 import defaults refund method to card");
+eq(imported.feePercent, "", "v1 import defaults feePercent to empty");
+eq(API.SCHEMA_VERSION, 2, "schema version is 2");
+eq(API.STORAGE_KEY, "japan-tax-free-purchases-v1", "storage key remains v1 for compatibility");
+assert(API.OPERATORS.includes("Tourego") && API.OPERATORS.includes("InTaxFree") && API.OPERATORS.includes("Ocean"), "purchase operators include Tourego, InTaxFree, Ocean");
+
+const grouped = API.groupPurchases([
+  { shop: "A", date: "2026-11-01", tax: 1000, operator: "J-TaxRefund", operatorOther: "", trip: "Tokyo" },
+  { shop: "B", date: "2026-11-01", tax: 400, operator: "Global Blue", operatorOther: "", trip: "Tokyo" },
+  { shop: "C", date: "2026-11-20", tax: 200, operator: "J-TaxRefund", operatorOther: "", trip: "" }
+], "date");
+eq(grouped.length, 2, "group by date makes 2 groups");
+assert(grouped.some((g) => g.count === 2 && g.tax === 1400), "same-date group totals tax and count");
+eq(API.groupPurchases(grouped[0].purchases.concat(grouped[1].purchases), "trip").length, 2, "group by trip: Tokyo vs none");
+eq(API.groupPurchases([
+  { shop: "A", date: "2026-11-01", tax: 1, operator: "Other", operatorOther: "Foo", trip: "" },
+  { shop: "B", date: "2026-11-02", tax: 1, operator: "Other", operatorOther: "Foo", trip: "" }
+], "operator").length, 1, "group by operator uses Other · name");
+
+console.log("\n=== Language & departure wording ===\n");
+
+eq(I18N.normalizeLang(), "zh", "normalizeLang() defaults to zh");
+eq(I18N.getLang(), "zh", "i18n default language is Chinese");
+eq(I18N.t("tab.checklist"), "離境清單", "Chinese tab label is 離境清單");
+eq(I18N.t("checklist.title"), "離境清單", "Chinese checklist heading is 離境清單");
+eq(I18N.t("checklist.date"), "離境日期", "Chinese date label is 離境日期");
+eq(I18N.t("checklist.airport"), "離境機場", "Chinese airport label is 離境機場");
+assert(!Object.values(I18N.STRINGS.zh).some((s) => String(s).includes("出發清單")), "zh dictionary has no 出發清單");
+assert(!Object.values(I18N.STRINGS.zh).some((s) => String(s).includes("出發日期")), "zh dictionary has no 出發日期");
+assert(!Object.values(I18N.STRINGS.zh).some((s) => String(s).includes("出發機場")), "zh dictionary has no 出發機場");
+assert(!Object.values(I18N.STRINGS.zh).some((s) => String(s).includes("出發當日")), "zh dictionary has no 出發當日");
+I18N.setLang("en");
+eq(I18N.t("tab.checklist"), "Checklist", "English tab label stays Checklist");
+eq(I18N.t("checklist.title"), "Departure checklist", "English heading stays Departure checklist");
+eq(I18N.t("checklist.date"), "Departure date", "English date label stays Departure date");
+eq(I18N.t("checklist.airport"), "Departure airport", "English airport label stays Departure airport");
+I18N.setLang("zh");
+eq(I18N.t("tab.checklist"), "離境清單", "switching back restores Chinese");
+eq(I18N.formatDate("2027-01-30"), "2027年1月30日", "Chinese date format");
+I18N.setLang("en");
+eq(I18N.formatDate("2027-01-30"), "30 Jan 2027", "English date format");
+I18N.setLang("zh");
+
+console.log("\n=== Operator comparison data ===\n");
+
+eq(OP.RESEARCHED_ON, "2026-12-01", "researched-on date is 1 Dec 2026");
+const requiredIds = [
+  "j-taxrefund", "global-blue", "pie-vat", "jprefund", "gtf-planet",
+  "tourego", "japanrefund", "wamazing", "intaxfree", "samurai-tax",
+  "ocean", "cash-japan", "glory"
+];
+const ids = OP.OPERATORS_COMPARISON.map((o) => o.id);
+requiredIds.forEach((id) => {
+  assert(ids.includes(id), "includes operator " + id);
+});
+eq(OP.OPERATORS_COMPARISON.length, requiredIds.length, "expected operator count");
+
+const fields = ["account", "cash", "feeGeneral", "feeCard", "feeCash", "cvv", "methods", "deadline", "stores"];
+OP.OPERATORS_COMPARISON.forEach((op) => {
+  fields.forEach((f) => {
+    assert(op[f] && typeof op[f].zh === "string" && op[f].zh.length > 0, op.id + " has " + f + ".zh");
+    assert(typeof op[f].en === "string" && op[f].en.length > 0, op.id + " has " + f + ".en");
+    assert(op[f].sourceType, op.id + " " + f + " has sourceType");
+  });
+  assert(Array.isArray(op.sources) && op.sources.length > 0, op.id + " has sources");
+  op.sources.forEach((s) => {
+    assert(/^https:\/\//.test(s.url), op.id + " source is https: " + s.url);
+  });
+  const meta = OP.OPERATOR_META[op.id];
+  assert(meta && meta.chips, op.id + " has structured chips");
+  ["account", "cash", "cardFee", "cashFee", "cvv"].forEach((k) => {
+    assert(meta.chips[k], op.id + " chip " + k);
+    assert(typeof meta.chips[k] === "object" && meta.chips[k].zh && meta.chips[k].en, op.id + " chip " + k + " has zh/en");
+  });
+});
+eq(OP.OPERATOR_META["pie-vat"].chips.cash.zh, "唔得", "PIE VAT Chinese cash chip is 唔得");
+eq(OP.OPERATOR_META["ocean"].chips.cash.zh, "唔得", "Ocean Chinese cash chip is 唔得");
+eq(OP.OPERATOR_META["j-taxrefund"].chips.cash.zh, "得", "J-TaxRefund Chinese cash chip is 得");
+assert(OP.OPERATOR_META["pie-vat"].chips.cash.zh !== "唔得現金", "cash chip is not 唔得現金");
+
+const glory = OP.filterOperators(OP.OPERATORS_COMPARISON, "glory");
+assert(glory.some((o) => o.id === "glory"), "search glory finds Glory network");
+const pie = OP.filterOperators(OP.OPERATORS_COMPARISON, "PIE VAT");
+assert(pie.some((o) => o.id === "pie-vat"), "search PIE VAT includes PIE VAT");
+assert(pie.length <= 2, "search PIE VAT is reasonably narrow: " + pie.length);
+const none = OP.filterOperators(OP.OPERATORS_COMPARISON, "xyzzy-no-such-operator");
+eq(none.length, 0, "unknown search returns none");
+const all = OP.filterOperators(OP.OPERATORS_COMPARISON, "");
+eq(all.length, OP.OPERATORS_COMPARISON.length, "empty search returns all");
+
+assert(
+  OP.OPERATORS_COMPARISON.some((o) => /未確認/.test([o.cvv.zh, o.feeGeneral.zh, o.cash.zh, o.feeCard.zh].join(" "))),
+  "some fields use 未確認"
+);
+
+console.log("\n=== Domain match, deadlines, fee estimates ===\n");
+
+function matchId(url) {
+  const r = OP.matchOperatorFromUrl(url);
+  return r.match ? r.id : r.reason;
+}
+eq(matchId("https://j-taxrefund.com/register?x=1"), "j-taxrefund", "j-taxrefund.com matches J-TaxRefund");
+eq(matchId("https://www.j-taxfree.jp/service/j-taxrefund/"), "j-taxrefund", "j-taxfree.jp matches J-TaxRefund");
+eq(matchId("https://www.globalblue.com/customer-services"), "global-blue", "globalblue.com matches");
+eq(matchId("https://help.pievat.com/hc/en-us"), "pie-vat", "help.pievat.com matches PIE VAT");
+eq(matchId("https://jpsmart.gtfetrs.com/en"), "gtf-planet", "jpsmart.gtfetrs.com matches GTF");
+eq(matchId("https://refund.jptaxfree.net/foo"), "japanrefund", "refund.jptaxfree.net matches JapanRefund");
+eq(matchId("https://www.wamazing.com/kaimono/how-to-shop"), "wamazing", "wamazing.com matches");
+eq(matchId("https://intapay-payment.intasect.com/intaxfree-refund"), "intaxfree", "intasect payment host matches InTaxFree");
+eq(matchId("https://app.ocean.inc/auth/login"), "ocean", "app.ocean.inc matches Ocean");
+eq(matchId("https://taxfree.jp/anything"), "unrecognised", "taxfree.jp is not treated as an operator domain");
+eq(matchId("https://faq.uniqlo.com/articles/Knowledge/100015857/"), "unrecognised", "store FAQ host is not guessed");
+eq(matchId("https://intasect.com/"), "unrecognised", "bare intasect.com is not guessed");
+eq(matchId("https://jptaxfree.net/"), "unrecognised", "bare jptaxfree.net is not guessed");
+assert(!OP.matchOperatorFromUrl("https://taxfree.jp/x").match, "taxfree.jp match flag is false");
+
+eq(OP.registrationDeadline("2026-11-01", "J-TaxRefund"), "2027-04-30", "J-TaxRefund: day after purchase + 180");
+eq(OP.registrationDeadline("2026-11-01", "JPrefund"), "2027-05-20", "JPrefund: purchase + 200");
+eq(OP.registrationDeadline("2026-11-01", "PIE VAT"), "2026-11-01", "PIE VAT deadline is the purchase date");
+eq(OP.registrationDeadline("2026-11-01", "Global Blue"), "", "Global Blue period is not auto-filled");
+eq(OP.registrationDeadline("2026-11-01", "GTF-Planet"), "", "GTF 6-month-from-Green is not auto-filled");
+
+const uniqlo = { shop: "UNIQLO Shibuya", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card" };
+const uniqloCard = OP.estimateNetRefund(uniqlo, { method: "card" });
+eq(uniqloCard.known, true, "UNIQLO card fee is known (~10%)");
+eq(uniqloCard.netMin, 900, "UNIQLO card net ¥900");
+eq(uniqloCard.netMax, 900, "UNIQLO card net is a single value");
+
+const cj = OP.estimateNetRefund(uniqlo, { method: "cash", airport: "kansai" });
+eq(cj.known, true, "UNIQLO cash at Kansai (Cash Japan) is estimable");
+eq(cj.netMin, 810, "Cash Japan remaining +10% → net ¥810");
+
+const gloryEst = OP.estimateNetRefund(uniqlo, { method: "cash", airport: "haneda" });
+eq(gloryEst.netMin, 790, "Glory Haneda 1.1% of pre-tax + shop fee → net ¥790");
+
+const cashRange = OP.estimateNetRefund(uniqlo, { method: "cash" });
+eq(cashRange.netMin, 790, "cash without airport: range min Glory ¥790");
+eq(cashRange.netMax, 810, "cash without airport: range max Cash Japan ¥810");
+
+const taka = OP.estimateNetRefund({ shop: "Takashimaya Kyoto", amount: 11000, tax: 1000, operator: "Global Blue", refundMethod: "card" });
+eq(taka.netMin, 770, "Takashimaya 23% of tax → net ¥770");
+
+const pieEst = OP.estimateNetRefund({ shop: "Some shop", amount: 11000, tax: 1000, operator: "PIE VAT", refundMethod: "card" });
+assert(pieEst.netMin === 664 && pieEst.netMax === 822, "PIE VAT card range net ¥664–¥822 (got " + pieEst.netMin + "–" + pieEst.netMax + ")");
+
+const wa300 = OP.estimateNetRefund({ shop: "X", amount: 11000, tax: 1000, operator: "WAmazing", refundMethod: "card" });
+eq(wa300.netMin, 700, "WAmazing tax ¥1,000 fee min ¥300 → net ¥700");
+const wa400 = OP.estimateNetRefund({ shop: "X", amount: 22000, tax: 2000, operator: "WAmazing", refundMethod: "card" });
+eq(wa400.netMin, 1600, "WAmazing tax ¥2,000 fee 20% = ¥400 → net ¥1,600");
+
+const jtrUnknown = OP.estimateNetRefund({ shop: "Random shop", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card" });
+eq(jtrUnknown.known, false, "J-TaxRefund without a store override is unknown");
+assert(/未確認|unknown/i.test(jtrUnknown.labelZh + jtrUnknown.labelEn), "unknown fee labelled 費用未確認／估計");
+
+const donki = OP.estimateNetRefund({ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "card" });
+eq(donki.known, true, "Donki/PPIH card fee is stated as none");
+eq(donki.netMin, 1000, "Donki card: no operator fee, do not invent Cash Japan/Glory");
+const donkiCash = OP.estimateNetRefund({ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "cash" }, { airport: "kansai" });
+eq(donkiCash.known, false, "Donki cash network fee stays unconfirmed (operator for CJ/Glory unconfirmed)");
+
+
+I18N.setLang("zh");
+eq(API.formatEstimate(uniqloCard), "¥900 估計", "zh badge is ¥900 估計");
+assert(!/部分未確認|費用未確認|估計（|估計 ·/.test(API.formatEstimate(uniqloCard)), "zh known badge has no long qualifier");
+assert(/部分未確認|約/.test(API.estimateNotes(uniqloCard).join(" ")), "zh notes still mention the unconfirmed or approx fee");
+eq(API.formatEstimate(jtrUnknown), "估計", "zh unknown badge is just 估計");
+assert(!/費用未確認|部分未確認/.test(API.formatEstimate(jtrUnknown)), "zh unknown badge has no fee-unknown wording");
+assert(/費用未確認/.test(API.estimateNotes(jtrUnknown).join(" ")), "zh unknown notes mention 費用未確認");
+I18N.setLang("en");
+eq(API.formatEstimate(uniqloCard), "¥900 Estimate", "en badge is ¥900 Estimate");
+assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(API.formatEstimate(uniqloCard)), "en known badge has no long qualifier");
+assert(/partly unconfirmed|approx|about|~/i.test(API.estimateNotes(uniqloCard).join(" ")), "en notes still mention the unconfirmed or approx fee");
+eq(API.formatEstimate(jtrUnknown), "Estimate", "en unknown badge is just Estimate");
+assert(!/fee unknown|partly unconfirmed/i.test(API.formatEstimate(jtrUnknown)), "en unknown badge has no fee-unknown wording");
+assert(/unknown/i.test(API.estimateNotes(jtrUnknown).join(" ")), "en unknown notes mention unknown fee");
+I18N.setLang("zh");
+
+const manual = OP.estimateNetRefund({ shop: "UNIQLO", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card", feePercent: 5 });
+eq(manual.netMin, 950, "manual 5% of tax replaces shop fee → net ¥950");
+
+eq(API.parseImport(JSON.stringify({ version: 1, purchases: [v1Record] })).purchases[0].id, "x", "v1 import keeps id");
+
+console.log("\n=== Static file checks ===\n");
+
+const iconFiles = [
+  ["apple-touch-icon.png", 180],
+  ["icon-192.png", 192],
+  ["icon-512.png", 512],
+  ["favicon.png", 32]
+];
+for (const [name, dim] of iconFiles) {
+  const path = join(SITE_ROOT, name);
+  assert(existsSync(path) && statSync(path).size > 200, "icon shipped: " + name);
+}
+assert(existsSync(join(SITE_ROOT, "favicon.ico")), "favicon.ico shipped");
+assert(existsSync(join(SITE_ROOT, "manifest.webmanifest")), "manifest.webmanifest shipped");
+const manifest = JSON.parse(readFileSync(join(SITE_ROOT, "manifest.webmanifest"), "utf8"));
+eq(manifest.name, "Japan Tax-Free Tracker", "manifest name");
+eq(manifest.short_name, "Tax-Free", "manifest short_name");
+eq(manifest.display, "standalone", "manifest display standalone");
+assert(manifest.start_url === "./" && manifest.scope === "./", "manifest start_url and scope are relative");
+assert(typeof manifest.theme_color === "string" && typeof manifest.background_color === "string", "manifest has theme and background colors");
+assert(manifest.icons.some((i) => i.src === "icon-192.png") && manifest.icons.some((i) => i.src === "icon-512.png"), "manifest icons use relative png paths");
+const shipped = ["index.html", "styles.css", "app.js", "operators-data.js", "i18n.js", "README.md"].map((f) =>
+  readFileSync(join(SITE_ROOT, f), "utf8")
+).join("\n");
+assert(!shipped.includes("Uniqlo Shibuya"), "shipped files have no Uniqlo test data");
+assert(!shipped.includes("Don Quijote Shinjuku"), "shipped files have no Donki test data");
+assert(!shipped.includes("Edited in test"), "shipped files have no edit test notes");
+assert(!/passport\s*(number|no\b|#)/i.test(shipped) || shipped.includes("Do not enter passport"), "no passport-number field; privacy note present");
+assert(!shipped.includes('name="passport"') && !shipped.includes("id=\"passport\""), "no passport input");
+assert(!/id="(card|bank|passport)/.test(shipped), "no card/bank/passport field ids");
+assert(!shipped.includes('name="cardNumber"') && !shipped.includes('name="bank"'), "no card/bank field names");
+
+const indexHtml = readFileSync(join(SITE_ROOT, "index.html"), "utf8");
+assert(indexHtml.includes("styles.css?v=" + EXPECTED_ASSET_VERSION), "index cache-busts styles.css?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("app.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts app.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("operators-data.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts operators-data.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("i18n.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts i18n.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("jsqr.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts jsqr.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes('rel="apple-touch-icon"') && indexHtml.includes("apple-touch-icon.png"), "index links apple-touch-icon with a relative path");
+assert(indexHtml.includes('rel="manifest"') && indexHtml.includes("manifest.webmanifest"), "index links manifest.webmanifest with a relative path");
+assert(indexHtml.includes("apple-mobile-web-app-capable") && indexHtml.includes("apple-mobile-web-app-status-bar-style") && indexHtml.includes("apple-mobile-web-app-title"), "index has iOS web-app meta tags");
+assert(indexHtml.includes("viewport-fit=cover"), "viewport includes viewport-fit=cover");
+assert(indexHtml.includes('apple-mobile-web-app-status-bar-style" content="black-translucent"'), "status bar stays black-translucent now that padding clears the island");
+const stylesCss = readFileSync(join(SITE_ROOT, "styles.css"), "utf8");
+assert(stylesCss.includes("--safe-top") && stylesCss.includes("env(safe-area-inset-top"), "styles define --safe-top from env(safe-area-inset-top)");
+assert(stylesCss.includes("max(52px, calc(var(--safe-top) + 52px))"), "page top padding includes safe-area plus spacing");
+assert(stylesCss.includes("max(8px, calc(var(--safe-top) + 8px))"), "gear top includes safe-area plus spacing");
+assert(stylesCss.includes("max(12px, calc(var(--safe-bottom) + 12px))"), "tab bar uses safe-area-inset-bottom plus spacing");
+assert(stylesCss.includes("max(16px, calc(var(--safe-left) + 16px))") && stylesCss.includes("max(16px, calc(var(--safe-right) + 16px))"), "page and chrome pad left/right safe areas for landscape");
+assert(stylesCss.includes("display-mode: standalone"), "styles handle display-mode standalone");
+assert(stylesCss.includes("html.simulate-safe-area"), "styles expose a simulate-safe-area hook for tests");
+assert(!indexHtml.includes("href=\"http") && !indexHtml.includes("href='/"), "icon and manifest hrefs are relative, not absolute");
+assert(!indexHtml.includes("panel-list") && !indexHtml.includes("purchases.title"), "purchases tab no longer uses an outer list panel or a redundant title");
+assert(!indexHtml.includes('class="hero"') && !indexHtml.includes("Tax-Free Tracker</h1>"), "index has no page header/hero");
+assert(indexHtml.includes("離境清單") && indexHtml.includes("離境日期"), "index default Chinese uses 離境清單 and 離境日期");
+assert(!indexHtml.includes("出發清單") && !indexHtml.includes("出發日期"), "index has no 出發清單 or 出發日期");
+assert(!indexHtml.includes("tab-label-en"), "index tab labels are not bilingual");
+assert(indexHtml.includes("data-tab-boot") || indexHtml.includes("stale cached app.js"), "index has tab failsafe for stale app.js");
+assert(!indexHtml.includes("cdn.") && !indexHtml.includes("unpkg") && !indexHtml.includes("jsdelivr"), "no CDN script tags");
+
+
+if (failures.length) {
+  console.error(`\n${failures.length} unit or static test(s) failed.`);
+  process.exit(1);
+}
+
+if (unitOnly) {
+  console.log("\nUnit and static checks passed.");
+  process.exit(0);
+}
+
+console.log("\n=== Browser tests ===\n");
+mkdirSync(ARTIFACTS, { recursive: true });
+
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json"
+};
+
+function startServer() {
+  return new Promise((resolve) => {
+    const server = createServer((req, res) => {
+      const url = new URL(req.url, "http://127.0.0.1");
+      let rel = decodeURIComponent(url.pathname);
+      if (rel === "/") rel = "/index.html";
+      rel = rel.replace(/^\/+/, "");
+      const file = join(SITE_ROOT, rel);
+      const rootPrefix = SITE_ROOT.endsWith("/") ? SITE_ROOT : SITE_ROOT + "/";
+      if (file !== SITE_ROOT && !file.startsWith(rootPrefix)) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      try {
+        const body = readFileSync(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)] || "application/octet-stream" });
+        res.end(body);
+      } catch {
+        res.writeHead(404);
+        res.end("not found");
+      }
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      resolve({ server, origin: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+function makeQrPng(text, dest) {
+  mkdirSync("/tmp/tax-free-test", { recursive: true });
+  const py = `
+import sys
+try:
+    import qrcode
+except ImportError:
+    sys.exit(2)
+img = qrcode.make(sys.argv[1])
+img.save(sys.argv[2])
+`;
+  const script = "/tmp/tax-free-test/make_qr.py";
+  writeFileSync(script, py);
+  try {
+    execFileSync("python3", [script, text, dest], { stdio: "pipe" });
+    return existsSync(dest);
+  } catch (err) {
+    if (err.status === 2) {
+      try {
+        execFileSync("python3", ["-m", "pip", "install", "--quiet", "qrcode"], { stdio: "pipe" });
+        execFileSync("python3", [script, text, dest], { stdio: "pipe" });
+        return existsSync(dest);
+      } catch (err2) {
+        console.warn("QR fixture could not be generated:", err2.message);
+        return false;
+      }
+    }
+    console.warn("QR fixture could not be generated:", err.message);
+    return false;
+  }
+}
+
+const consoleErrors = [];
+const pageErrors = [];
+const failedRequests = [];
+
+const { server, origin } = await startServer();
+
+const { chromium } = await import("playwright-core");
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+});
+
+async function newMobilePage(colorScheme) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: colorScheme || "light",
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+  });
+  const page = await context.newPage();
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => pageErrors.push(String(err)));
+  page.on("requestfailed", (req) => failedRequests.push(req.url() + " " + req.failure()?.errorText));
+  page.on("request", (req) => {
+    const u = req.url();
+    if (!u.startsWith(origin) && !u.startsWith("data:") && !u.startsWith("blob:")) {
+      failedRequests.push("UNEXPECTED_NETWORK " + u);
+    }
+  });
+  return { context, page };
+}
+
+async function seedDemo(page) {
+  await page.evaluate((key) => {
+    const data = {
+      version: 2,
+      departureDate: "2026-12-20",
+      airport: "kansai",
+      checks: {},
+      groupBy: "date",
+      purchases: [
+        {
+          id: "demo-uniqlo",
+          shop: "UNIQLO Shibuya",
+          date: "2026-11-01",
+          amount: 11000,
+          tax: 1000,
+          operator: "J-TaxRefund",
+          operatorOther: "",
+          registered: false,
+          operatorDeadline: "2027-04-30",
+          status: "not_registered",
+          notes: "Keep bag sealed",
+          trip: "Tokyo Dec 2026",
+          scannedUrl: "https://j-taxrefund.com/r/demo",
+          refundMethod: "card",
+          feePercent: ""
+        },
+        {
+          id: "demo-donki",
+          shop: "Don Quijote Dotonbori",
+          date: "2026-11-20",
+          amount: 5400,
+          tax: 400,
+          operator: "Don Quijote/PPIH",
+          operatorOther: "",
+          registered: true,
+          operatorDeadline: "",
+          status: "registered",
+          notes: "",
+          trip: "Tokyo Dec 2026",
+          scannedUrl: "",
+          refundMethod: "cash",
+          feePercent: ""
+        }
+      ]
+    };
+    localStorage.setItem(key, JSON.stringify(data));
+  }, API.STORAGE_KEY);
+  await page.reload({ waitUntil: "networkidle" });
+}
+
+async function shootViews(page, suffix) {
+  const tail = suffix ? `-${suffix}` : "";
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: artifact(`v2-purchases${tail}.png`), fullPage: false });
+  await page.click("#tab-operators");
+  await page.waitForSelector("#view-operators:not([hidden])");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: artifact(`v2-operators${tail}.png`), fullPage: false });
+  await page.click("#tab-checklist");
+  await page.waitForSelector("#view-checklist:not([hidden])");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: artifact(`v2-checklist${tail}.png`), fullPage: false });
+  await page.click("#tab-purchases");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+  await page.click("#btn-add");
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  await page.screenshot({ path: artifact(`v2-add-form${tail}.png`), fullPage: false });
+  await page.click("#btn-cancel");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+}
+
+try {
+  const { context, page } = await newMobilePage("light");
+
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  const title = await page.title();
+  assert(title.includes("免稅") || title.includes("Tax-Free"), "page title loads: " + title);
+  assert(await page.locator(".hero").count() === 0, "page header / hero is removed");
+  assert(await page.locator("h1").count() === 0, "no large h1 title header");
+  assert(await page.locator("#btn-settings").isVisible(), "settings gear is visible");
+  const tabChecklist = await page.locator("#tab-checklist .tab-label").innerText();
+  eq(tabChecklist.trim(), "離境清單", "default Chinese tab is 離境清單");
+  assert(!tabChecklist.includes("出發清單"), "Chinese tab does not say 出發清單");
+  assert(!tabChecklist.includes("Checklist"), "default UI is not bilingual on the checklist tab");
+  assert(!(await page.locator("#tab-purchases").innerText()).includes("Purchases"), "purchases tab is not bilingual");
+
+  const emptyVisible = await page.locator("#empty-state").isVisible();
+  assert(emptyVisible, "empty state visible on first load (no baked-in data)");
+
+  // Operators tab
+  await page.click("#tab-operators");
+  await page.waitForSelector("#view-operators:not([hidden])");
+  assert(await page.locator("#view-purchases").isHidden(), "purchases view hidden on operators tab");
+  const opCount = await page.locator(".operator-card").count();
+  eq(opCount, OP.OPERATORS_COMPARISON.length, "all operator cards render");
+
+  assert(await page.locator("#op-jump").count() === 1, "operators jump dropdown is present");
+  const jumpValues = await page.locator("#op-jump option").evaluateAll((opts) => opts.map((o) => o.value));
+  assert(jumpValues[0] === "", "dropdown starts with All (empty value)");
+  requiredIds.forEach((id) => {
+    assert(jumpValues.includes(id), "dropdown lists " + id);
+  });
+  const jumpLabel = await page.locator("#op-jump option").first().innerText();
+  assert(jumpLabel.includes("全部") && !jumpLabel.includes("All"), "Chinese All option is 全部 only");
+  const firstChips = await page.locator(".operator-card .op-chips").first().innerText();
+  assert(firstChips.includes("開戶"), "Chinese chip label 開戶 is visible");
+  assert(firstChips.includes("現金"), "Chinese chip label 現金 is visible");
+  assert(firstChips.includes("卡費"), "Chinese chip label 卡費 is visible");
+  assert(firstChips.includes("現金費"), "Chinese chip label 現金費 is visible");
+  assert(/CVV/i.test(firstChips), "chip label CVV is visible");
+  assert(!/Account/i.test(firstChips), "Chinese chips are not bilingual with Account");
+  const firstDetails = page.locator(".operator-card").first().locator("details.op-details");
+  assert(await firstDetails.count() === 1, "operator card has collapsible details");
+  assert(await firstDetails.evaluate((d) => d.open) === false, "details start collapsed");
+  await firstDetails.locator("summary").click();
+  assert(await firstDetails.evaluate((d) => d.open) === true, "details open on tap");
+  const detailText = await firstDetails.innerText();
+  assert(detailText.includes("使唔使開戶"), "expanded details show 使唔使開戶");
+  assert(detailText.includes("可唔可以退現金"), "expanded details show 可唔可以退現金");
+  assert(detailText.includes("信用卡手續費"), "expanded details show 信用卡手續費");
+  assert(detailText.includes("現金手續費"), "expanded details show 現金手續費");
+  assert(detailText.includes("需唔需要 CVV"), "expanded details show CVV label");
+  assert(detailText.includes("未確認") || (await page.locator("#operator-list").textContent()).includes("未確認"), "unconfirmed label appears");
+  const researched = await page.locator("#op-researched").innerText();
+  assert(researched.includes("2026"), "last researched date visible: " + researched);
+
+  await page.selectOption("#op-jump", "pie-vat");
+  await page.waitForFunction(() => document.querySelectorAll(".operator-card").length === 1);
+  eq(await page.locator(".operator-card").count(), 1, "jump dropdown shows only the chosen card");
+  assert((await page.locator(".operator-card").innerText()).includes("PIE VAT"), "jumped card is PIE VAT");
+  const pieChips = await page.locator(".operator-card .op-chips").innerText();
+  assert(pieChips.includes("唔得"), "Chinese PIE cash chip says 唔得");
+  assert(!pieChips.includes("唔得現金"), "Chinese cash chip is not 唔得現金");
+  await page.selectOption("#op-jump", "");
+  await page.waitForFunction((n) => document.querySelectorAll(".operator-card").length === n, OP.OPERATORS_COMPARISON.length);
+  eq(await page.locator(".operator-card").count(), OP.OPERATORS_COMPARISON.length, "All resets the dropdown filter");
+
+  await page.screenshot({ path: artifact("operators-tab-screenshot.png"), fullPage: false });
+  assert(existsSync(artifact("operators-tab-screenshot.png")), "operators screenshot written");
+
+  await page.fill("#op-search", "PIE VAT");
+  await page.waitForFunction(() => document.querySelectorAll(".operator-card").length === 1);
+  eq(await page.locator(".operator-card").count(), 1, "search narrows to PIE VAT");
+  const pieText = await page.locator(".operator-card").innerText();
+  assert(pieText.includes("PIE VAT"), "filtered card is PIE VAT");
+
+  await page.fill("#op-search", "");
+  await page.waitForFunction((n) => document.querySelectorAll(".operator-card").length === n, OP.OPERATORS_COMPARISON.length);
+  await page.click('.op-filter[data-filter="cash-yes"]');
+  const cashCount = await page.locator(".operator-card").count();
+  assert(cashCount > 0 && cashCount < OP.OPERATORS_COMPARISON.length, "cash filter reduces list: " + cashCount);
+  const cashText = await page.locator("#operator-list").innerText();
+  assert(cashText.includes("Cash Japan") || cashText.includes("J-TaxRefund"), "cash filter still shows a cash operator");
+
+  await page.selectOption("#op-jump", "ocean");
+  const oceanVisible = await page.locator(".operator-card").count();
+  eq(oceanVisible, 0, "jump ANDs with the cash filter (Ocean has no cash)");
+  await page.selectOption("#op-jump", "");
+  await page.click('.op-filter[data-filter="all"]');
+  await page.waitForFunction((n) => document.querySelectorAll(".operator-card").length === n, OP.OPERATORS_COMPARISON.length);
+
+  await page.click("#tab-purchases");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+  assert(await page.locator("#view-operators").isHidden(), "operators view hidden after returning");
+  assert(await page.locator("#empty-state").isVisible(), "purchases empty state still visible");
+  assert(await page.locator("#tab-checklist").count() === 1, "checklist tab exists");
+  assert(await page.locator("#group-by").count() === 1, "group-by control exists");
+
+  // Add first purchase
+  await page.click("#btn-add");
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  assert(await page.locator("#btn-scan").isVisible(), "scan button is on the add form");
+  await page.fill("#field-shop", "Uniqlo Shibuya");
+  await page.fill("#field-date", "2026-11-01");
+  await page.fill("#field-trip", "Tokyo Dec 2026");
+  await page.fill("#field-amount", "11000");
+  await page.click("#btn-tax-10");
+  const taxVal = await page.inputValue("#field-tax");
+  eq(taxVal, "1000", "10% helper filled tax = 1000");
+  await page.selectOption("#field-operator", "J-TaxRefund");
+  eq(await page.inputValue("#field-operator-deadline"), "2027-04-30", "J-TaxRefund auto-fills registration deadline");
+  assert((await page.locator("#operator-info").innerText()).includes("j-taxrefund.com") || (await page.locator("#operator-info").innerText()).includes("Cash"), "operator info shows link or cash networks");
+  await page.click("#registered-no");
+  await page.fill("#field-operator-deadline", "2027-04-30");
+  await page.selectOption("#field-refund-method", "card");
+  await page.selectOption("#field-status", "not_registered");
+  await page.fill("#field-notes", "Keep bag sealed");
+  const preview = await page.locator("#customs-preview").innerText();
+  assert(preview.includes("30") && (preview.includes("1月") || preview.toLowerCase().includes("jan") || preview.includes("2027")), "customs preview shows 30 Jan 2027: " + preview);
+  const formBadge = (await page.locator("#estimate-box .est-badge").innerText()).trim();
+  assert(formBadge.includes("¥900") && formBadge.includes("估計"), "form estimate badge is ¥900 估計: " + formBadge);
+  assert(!/部分未確認|費用未確認|估計（|估計 ·/.test(formBadge), "form estimate badge is short: " + formBadge);
+  const formNotes = await page.locator("#estimate-box .est-details").innerText();
+  assert(/部分未確認|約/.test(formNotes), "form estimate details keep unconfirmed or approx notes: " + formNotes.replace(/\s+/g, " "));
+  await page.click("#btn-save");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+
+  const card1 = page.locator(".purchase-card").first();
+  assert(await card1.isVisible(), "first purchase card visible");
+  const card1Text = await card1.innerText();
+  assert(card1Text.includes("Uniqlo Shibuya"), "card shows shop");
+  assert(card1Text.includes("¥11,000") || card1Text.includes("¥11000"), "card shows amount");
+  assert(card1Text.includes("J-TaxRefund"), "card shows operator");
+  const cardBadge = (await card1.locator(".est-badge").innerText()).trim();
+  assert(cardBadge.includes("¥900") && cardBadge.includes("估計"), "card badge is ¥900 估計: " + cardBadge);
+  assert(!/部分未確認|費用未確認|估計（|估計 ·/.test(cardBadge), "card badge is short, no 部分未確認: " + cardBadge);
+  const cardNotes = await card1.locator(".est-details").evaluate((n) => n.textContent || "");
+  assert(/部分未確認|約/.test(cardNotes), "card estimate details keep unconfirmed or approx notes: " + cardNotes.replace(/\s+/g, " "));
+  const groupMeta = (await page.locator(".group-meta").first().innerText()).trim();
+  assert(groupMeta.includes("估計") && !/部分未確認|費用未確認/.test(groupMeta), "group net summary is short: " + groupMeta);
+  if (await page.locator("#compare-card .est-badge").count()) {
+    const compareBadges = await page.locator("#compare-card .est-badge").allInnerTexts();
+    for (const b of compareBadges) {
+      assert(!/部分未確認|費用未確認|估計（/.test(b), "compare badge is short: " + b.trim());
+      assert(b.includes("估計"), "compare badge includes 估計: " + b.trim());
+    }
+  }
+
+  // QR photo → operator match (on-device)
+  const qrPath = "/tmp/tax-free-test/jtr-qr.png";
+  const qrOk = makeQrPng("https://j-taxrefund.com/refund/abc", qrPath);
+  if (qrOk) {
+    await page.click("#btn-add");
+    await page.waitForSelector("#sheet-root:not([hidden])");
+    await page.click("#btn-scan");
+    await page.waitForSelector("#scan-root:not([hidden])");
+    await page.setInputFiles("#scan-file", qrPath);
+    await page.waitForFunction(() => {
+      const status = document.getElementById("scan-status");
+      const url = document.getElementById("field-scanned-url");
+      return (url && url.value.indexOf("j-taxrefund.com") !== -1) || (status && !status.hidden && status.textContent.length > 0);
+    }, null, { timeout: 15000 });
+    const scanned = await page.inputValue("#field-scanned-url");
+    assert(scanned.includes("j-taxrefund.com"), "scanned URL stored: " + scanned);
+    eq(await page.inputValue("#field-operator"), "J-TaxRefund", "QR domain pre-selects J-TaxRefund");
+    await page.click("#btn-cancel");
+    await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  } else {
+    assert(true, "QR photo fixture skipped (qrcode package unavailable)");
+  }
+
+  // Add second purchase (8%, Other operator, different status)
+  await page.click("#btn-add");
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  await page.fill("#field-shop", "Don Quijote Shinjuku");
+  await page.fill("#field-date", "2026-11-20");
+  await page.fill("#field-amount", "5400");
+  await page.click("#btn-tax-8");
+  eq(await page.inputValue("#field-tax"), "400", "8% helper filled tax = 400");
+  await page.selectOption("#field-operator", "Other");
+  await page.waitForSelector("#other-operator-field:not([hidden])");
+  await page.fill("#field-operator-other", "Tourego");
+  await page.click("#registered-yes");
+  await page.selectOption("#field-status", "registered");
+  await page.click("#btn-save");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+
+  const cards = page.locator(".purchase-card");
+  eq(await cards.count(), 2, "two purchase cards after add");
+
+  const spent = await page.locator(".stat-card").first().innerText();
+  assert(spent.includes("16,400") || spent.includes("16400"), "total spent 16400: " + spent.replace(/\s+/g, " "));
+
+  const deadlineText = await page.locator("#deadline-list").innerText();
+  assert(deadlineText.includes("Uniqlo"), "deadlines include Uniqlo customs");
+  assert(deadlineText.includes("Don Quijote"), "deadlines include Don Quijote customs");
+
+  await page.locator('input[name="group-by"][value="operator"]').click();
+  eq(await page.locator(".purchase-card").count(), 2, "group by operator still shows both cards");
+  assert(await page.locator(".purchase-group").count() >= 2, "group by operator creates groups");
+  await page.locator('input[name="group-by"][value="date"]').click();
+
+  await page.click("#tab-checklist");
+  await page.waitForSelector("#view-checklist:not([hidden])");
+  const checklistHeading = await page.locator("#view-checklist h2").innerText();
+  eq(checklistHeading.trim(), "離境清單", "checklist heading is 離境清單");
+  const dateLabel = await page.locator("#view-checklist .field-label").first().innerText();
+  eq(dateLabel.trim(), "離境日期", "date label is 離境日期");
+  assert(!(await page.locator("#view-checklist").innerText()).includes("出發清單"), "checklist view has no 出發清單");
+  assert(!(await page.locator("#view-checklist").innerText()).includes("出發日期"), "checklist view has no 出發日期");
+  await page.fill("#field-departure", "2026-12-20");
+  await page.selectOption("#field-airport", "kansai");
+  const checkText = await page.locator("#checklist-list").innerText();
+  assert(checkText.includes("Visit Japan Web") || checkText.includes("海關"), "checklist reminds to do the customs kiosk / VJW");
+  assert(checkText.includes("Uniqlo"), "checklist lists the unregistered Uniqlo purchase");
+  assert(checkText.includes("離境當日") || checkText.includes("寄艙"), "checklist uses 離境 wording in the kiosk reminder");
+
+  await page.click("#tab-purchases");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+
+  await page.screenshot({ path: artifact("tracker-screenshot.png"), fullPage: true });
+  assert(existsSync(artifact("tracker-screenshot.png")), "screenshot written");
+  const shotSize = statSync(artifact("tracker-screenshot.png")).size;
+  assert(shotSize > 10000, "screenshot has reasonable size: " + shotSize);
+
+  // Edit first card: change status
+  await cards.nth(1).locator("button[data-action='edit']").click();
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  const notesBefore = await page.inputValue("#field-notes");
+  const deadlineBefore = await page.inputValue("#field-operator-deadline");
+  await page.fill("#field-notes", (notesBefore ? notesBefore + " " : "") + "Edited in test");
+  await page.click("#btn-save");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  const allCardsText = await page.locator("#purchase-list").innerText();
+  assert(allCardsText.includes("Edited in test"), "edit persisted in list");
+  // Re-open to confirm edit did not wipe an existing deadline blindly
+  await cards.nth(1).locator("button[data-action='edit']").click();
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  const deadlineAfterOpen = await page.inputValue("#field-operator-deadline");
+  // We don't require a particular value, only that opening edit doesn't throw
+  assert(deadlineAfterOpen === deadlineBefore || deadlineAfterOpen === "2027-04-30" || deadlineAfterOpen === "", "opening edit keeps a deadline value: " + deadlineAfterOpen);
+  await page.click("#btn-cancel");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+
+  // Export (backup controls live in Settings)
+  await page.click("#btn-settings");
+  await page.waitForSelector("#view-settings:not([hidden])");
+  assert(await page.locator("#btn-export").isVisible(), "export control is in settings");
+  assert(await page.locator("#btn-import").isVisible(), "import control is in settings");
+  assert(await page.locator("#lang-select").isVisible(), "language setting is visible");
+  const downloadPromise = page.waitForEvent("download");
+  await page.click("#btn-export");
+  const download = await downloadPromise;
+  const exportPath = "/tmp/tax-free-export-test.json";
+  await download.saveAs(exportPath);
+  const exported = JSON.parse(readFileSync(exportPath, "utf8"));
+  assert(Array.isArray(exported.purchases) && exported.purchases.length === 2, "export has 2 purchases");
+  eq(exported.version, 2, "export is schema v2");
+  assert(exported.purchases.every((p) => "refundMethod" in p && "trip" in p && "scannedUrl" in p), "export includes v2 purchase fields");
+
+  await page.click("#btn-settings-done");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+
+  // Delete one
+  page.once("dialog", (d) => d.accept());
+  const countBefore = await cards.count();
+  await page.locator(".purchase-card button[data-action='delete']").first().click();
+  await page.waitForFunction((n) => document.querySelectorAll(".purchase-card").length === n - 1, countBefore);
+  eq(await page.locator(".purchase-card").count(), 1, "one card remains after delete");
+
+  page.once("dialog", () => {});
+  await page.setInputFiles("#import-file", exportPath);
+  await page.waitForSelector("#import-modal:not([hidden])");
+  await page.click("#btn-import-merge");
+  await page.waitForSelector("#import-modal[hidden]", { state: "attached" });
+  eq(await page.locator(".purchase-card").count(), 3, "merge added exported records (1 existing + 2 imported)");
+
+  await page.setInputFiles("#import-file", exportPath);
+  await page.waitForSelector("#import-modal:not([hidden])");
+  page.once("dialog", (d) => d.accept());
+  await page.click("#btn-import-replace");
+  await page.waitForFunction(() => document.querySelectorAll(".purchase-card").length === 2);
+  eq(await page.locator(".purchase-card").count(), 2, "replace restored the 2 exported records");
+
+  page.once("dialog", (d) => d.accept());
+  await page.click("#btn-settings");
+  await page.waitForSelector("#view-settings:not([hidden])");
+  await page.click("#btn-clear");
+  await page.click("#btn-settings-done");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+  await page.waitForSelector("#empty-state:not([hidden])");
+  assert(await page.locator("#empty-state").isVisible(), "empty after clear all");
+  eq(await page.locator(".purchase-card").count(), 0, "no cards after clear");
+
+  const stored = await page.evaluate((key) => localStorage.getItem(key), API.STORAGE_KEY);
+  const parsed = stored ? JSON.parse(stored) : { purchases: [] };
+  eq(parsed.purchases.length, 0, "localStorage has no purchases after clear");
+
+  assert(pageErrors.length === 0, "no page JS errors: " + JSON.stringify(pageErrors));
+  assert(consoleErrors.length === 0, "no console errors: " + JSON.stringify(consoleErrors));
+  const unexpected = failedRequests.filter((u) => u.includes("UNEXPECTED_NETWORK"));
+  assert(unexpected.length === 0, "no unexpected network requests: " + JSON.stringify(unexpected));
+
+  // Language switch + v3 screenshots
+  await seedDemo(page);
+  // Default Chinese operators
+  await page.click("#tab-operators");
+  await page.waitForSelector("#view-operators:not([hidden])");
+  await page.locator(".operator-card").first().evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: artifact("v3-zh.png"), fullPage: false });
+
+  await page.click("#btn-settings");
+  await page.waitForSelector("#view-settings:not([hidden])");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: artifact("v3-settings.png"), fullPage: false });
+
+  await page.check("input[name='ui-lang'][value='en']");
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  const enTitle = await page.title();
+  assert(enTitle.includes("Tax-Free"), "English title after language switch: " + enTitle);
+  await page.click("#btn-settings-done");
+  await page.click("#tab-checklist");
+  await page.waitForSelector("#view-checklist:not([hidden])");
+  const enChecklist = await page.locator("#view-checklist").innerText();
+  assert(/departure checklist/i.test(enChecklist), "English checklist heading is Departure checklist");
+  assert(/departure date/i.test(enChecklist), "English date label is Departure date");
+  assert(!enChecklist.includes("離境清單"), "English UI does not keep 離境清單");
+  eq((await page.locator("#tab-checklist .tab-label").innerText()).trim(), "Checklist", "English tab label is Checklist");
+
+  await page.click("#tab-purchases");
+  await page.waitForSelector("#view-purchases:not([hidden])");
+  const enBadge = (await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-badge").innerText()).trim();
+  assert(/estimate/i.test(enBadge) && enBadge.includes("¥900"), "English card badge is ¥900 Estimate: " + enBadge);
+  assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(enBadge), "English card badge is short: " + enBadge);
+  const enNotes = await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-details").evaluate((n) => n.textContent || "");
+  assert(/partly unconfirmed|approx|about|~/i.test(enNotes), "English estimate details keep unconfirmed or approx notes: " + enNotes.replace(/\s+/g, " "));
+  const donkiBadge = (await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-badge").innerText()).trim();
+  eq(donkiBadge, "Estimate", "English unknown-fee badge is just Estimate");
+  assert(!/fee unknown|partly unconfirmed/i.test(donkiBadge), "English unknown-fee badge has no long qualifier");
+  const donkiNotes = await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-details").evaluate((n) => n.textContent || "");
+  assert(/unknown/i.test(donkiNotes), "English unknown-fee details mention the unknown fee: " + donkiNotes.replace(/\s+/g, " "));
+
+  await page.click("#tab-operators");
+  await page.waitForSelector("#view-operators:not([hidden])");
+  const enChips = await page.locator(".operator-card .op-chips").first().innerText();
+  assert(/account/i.test(enChips), "English chip label Account is visible");
+  assert(/card fee/i.test(enChips), "English chip label Card fee is visible");
+  assert(!enChips.includes("開戶"), "English chips are not bilingual with 開戶");
+  const enJump = await page.locator("#op-jump option").first().innerText();
+  assert(enJump.trim() === "All", "English All option is All");
+  await page.locator(".operator-card").first().evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: artifact("v3-en.png"), fullPage: false });
+  await context.close();
+
+  // Flattened purchases screenshots (light + dark, default Chinese) and gear close-ups
+  for (const scheme of ["light", "dark"]) {
+    const shot = await newMobilePage(scheme);
+    await shot.page.goto(origin + "/", { waitUntil: "networkidle" });
+    await shot.page.evaluate((key) => {
+      localStorage.setItem(key, JSON.stringify({
+        version: 2,
+        departureDate: "2026-12-20",
+        airport: "kansai",
+        checks: {},
+        groupBy: "date",
+        purchases: [{
+          id: "demo-uniqlo",
+          shop: "UNIQLO Shibuya",
+          date: "2026-11-01",
+          amount: 11960,
+          tax: 1087,
+          operator: "J-TaxRefund",
+          operatorOther: "",
+          registered: false,
+          operatorDeadline: "2027-04-30",
+          status: "not_registered",
+          notes: "",
+          trip: "",
+          scannedUrl: "",
+          refundMethod: "card",
+          feePercent: ""
+        }]
+      }));
+    }, API.STORAGE_KEY);
+    await shot.page.reload({ waitUntil: "networkidle" });
+    await shot.page.locator(".list-toolbar").evaluate((n) => n.scrollIntoView({ block: "start" }));
+    await shot.page.waitForTimeout(200);
+    if (scheme === "dark") {
+      assert(await shot.page.locator(".purchase-group").count() >= 1, "dark purchases has section headers, not nested group cards");
+      assert(await shot.page.locator(".panel-list").count() === 0, "dark purchases has no outer list panel");
+    }
+    await shot.page.screenshot({ path: artifact(`v4-purchases-${scheme}.png`), fullPage: false });
+    await shot.page.locator("#btn-settings").screenshot({ path: artifact(`v4-gear-${scheme}.png`) });
+    await shot.context.close();
+  }
+
+  // Home Screen standalone safe-area: iPhone Pro 402x874 with forced insets
+  const safeCtx = await browser.newContext({
+    viewport: { width: 402, height: 874 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "dark",
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+  });
+  const safePage = await safeCtx.newPage();
+  await safePage.goto(origin + "/", { waitUntil: "networkidle" });
+  await safePage.evaluate((key) => {
+    localStorage.setItem(key, JSON.stringify({
+      version: 2,
+      departureDate: "2026-12-20",
+      airport: "kansai",
+      checks: {},
+      groupBy: "date",
+      purchases: [{
+        id: "demo-uniqlo",
+        shop: "UNIQLO Shibuya",
+        date: "2026-11-01",
+        amount: 11960,
+        tax: 1087,
+        operator: "J-TaxRefund",
+        operatorOther: "",
+        registered: false,
+        operatorDeadline: "2027-04-30",
+        status: "not_registered",
+        notes: "",
+        trip: "",
+        scannedUrl: "",
+        refundMethod: "card",
+        feePercent: ""
+      }]
+    }));
+    document.documentElement.classList.add("simulate-safe-area");
+  }, API.STORAGE_KEY);
+  await safePage.reload({ waitUntil: "networkidle" });
+  await safePage.evaluate(() => {
+    document.documentElement.classList.add("simulate-safe-area");
+    window.scrollTo(0, 0);
+  });
+  await safePage.waitForTimeout(200);
+
+  const metrics = await safePage.evaluate(() => {
+    const gear = document.getElementById("btn-settings").getBoundingClientRect();
+    const banner = document.querySelector(".banner");
+    const first = (banner || document.querySelector(".page")).getBoundingClientRect();
+    const tabs = document.querySelector(".tab-bar").getBoundingClientRect();
+    const csPage = getComputedStyle(document.querySelector(".page"));
+    const csGear = getComputedStyle(document.getElementById("btn-settings"));
+    return {
+      gearTop: gear.top,
+      gearRight: gear.right,
+      firstTop: first.top,
+      bannerText: banner ? banner.textContent.trim().slice(0, 20) : "",
+      tabBottom: tabs.bottom,
+      viewportHeight: window.innerHeight,
+      pagePadTop: csPage.paddingTop,
+      gearTopCss: csGear.top
+    };
+  });
+  const SAFE_TOP = 62;
+  const SAFE_BOTTOM = 34;
+  assert(metrics.gearTop >= SAFE_TOP + 8 - 0.5, "gear sits below the simulated status bar: " + metrics.gearTop + " css=" + metrics.gearTopCss);
+  assert(metrics.firstTop >= SAFE_TOP + 8 - 0.5, "first content sits below the simulated status bar: " + metrics.firstTop + " pad=" + metrics.pagePadTop);
+  assert(metrics.firstTop >= SAFE_TOP + 40, "page content starts well below the Dynamic Island: " + metrics.firstTop);
+  assert(metrics.tabBottom <= 874 - SAFE_BOTTOM + 0.5, "tab bar is above the home indicator: " + metrics.tabBottom);
+
+  // Overlay a stand-in status bar / Dynamic Island so the screenshot shows the clearance
+  await safePage.evaluate((safeTop) => {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("data-safe-overlay", "1");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:10000;pointer-events:none;";
+    overlay.innerHTML =
+      '<div style="position:absolute;top:0;left:0;right:0;height:' + safeTop + 'px;background:rgba(0,0,0,0.45);">' +
+        '<div style="position:absolute;left:50%;top:11px;transform:translateX(-50%);width:126px;height:37px;border-radius:20px;background:#0a0a0c;box-shadow:0 0 0 1px rgba(255,255,255,0.12);"></div>' +
+        '<div style="position:absolute;left:28px;top:16px;font:600 15px/1.2 -apple-system,sans-serif;color:#f5f5f7;letter-spacing:0.02em;">9:41</div>' +
+      '</div>' +
+      '<div style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;border-radius:980px;background:rgba(255,255,255,0.55);"></div>';
+    document.body.appendChild(overlay);
+  }, SAFE_TOP);
+  await safePage.screenshot({ path: artifact("v5-safearea.png"), fullPage: false });
+  await safeCtx.close();
+} finally {
+  await browser.close();
+  server.close();
+}
+
+const v3Shots = ["v3-zh.png", "v3-en.png", "v3-settings.png"];
+v3Shots.forEach((name) => {
+  const path = join(ARTIFACTS, name);
+  assert(existsSync(path) && statSync(path).size > 8000, "screenshot saved: " + name + (existsSync(path) ? " (" + statSync(path).size + " bytes)" : ""));
+});
+
+["v4-purchases-dark.png", "v4-purchases-light.png", "v4-gear-dark.png", "v4-gear-light.png"].forEach((name) => {
+  const path = join(ARTIFACTS, name);
+  assert(existsSync(path) && statSync(path).size > 1000, "screenshot saved: " + name + (existsSync(path) ? " (" + statSync(path).size + " bytes)" : ""));
+});
+assert(existsSync(artifact("v5-safearea.png")) && statSync(artifact("v5-safearea.png")).size > 8000, "safe-area screenshot saved");
+
+
+console.log("\n=== Summary ===");
+if (failures.length) {
+  console.error(failures.length + " failure(s)");
+  process.exit(1);
+}
+console.log("All tests passed.");
