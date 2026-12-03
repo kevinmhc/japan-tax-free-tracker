@@ -3,7 +3,7 @@
 **Document:** BATCH-A-IMPLEMENTATION-PLAN.md  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
 **Role:** Software Engineer / Technical Lead  
-**Status:** **Planning only.** GOV-001 approved operating principles DEC-004–DEC-010, and JTF-5 is Passed / Closed. **This document does not authorise application implementation or production deployment.** Await a final Sprint 1 implementation approval before changing application functionality, bumping `?v=`, committing application files, or deploying.
+**Status:** **Planning only.** GOV-001 approved operating principles DEC-004–DEC-010, the DEC-010 minimum free-feature list is Founder-approved, and JTF-5 is Passed / Closed. On 2026-12-03 the Product Manager accepted the objectives and proposed scope of JTF-10 and JTF-11 in principle; the existing plan remains under final Product Manager review and still awaits Founder implementation approval. **This document does not authorise application implementation or production deployment.** Await a final Sprint 1 implementation approval before changing application functionality, bumping `?v=`, committing application files, or deploying.
 
 **Cross-references:** [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [Roadmap](./ROADMAP.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md) §8
 
@@ -28,9 +28,9 @@ Approved principles that this batch must honour (GOV-001):
 | DEC-005 | Work ships as the existing installable web app, not a native client. |
 | DEC-006 | Do not rename `japan-tax-free-purchases-v1`. Keep schema version **2**. v1 arrays and v2 objects, including backups without new optional fields, must still import. New storage keys and export fields are additive. |
 | DEC-007 | No secrets in the UI, store, recovery keys, export, or test fixtures. |
-| DEC-008 | No in-app operator registration. (Applies to this product; see the Decision Log for the assistant-bot flag.) |
+| DEC-008 | No in-app operator registration, login to operator platforms, or refund intermediation in this product. (The Product Manager clarified on 2026-12-03 that a separate personal assistant may help the Founder with registration under stated conditions; see the Decision Log. The personal assistant must not become an indirect commercial refund-intermediation service.) |
 | DEC-009 | No payment or paywall work. |
-| DEC-010 | Export/import and any new on-device recovery remain available to all users. The broader essential-free list is still Proposed. |
+| DEC-010 | Export/import and any new on-device recovery remain available to all users, as part of the Founder-approved minimum free-feature guarantee (2026-12-03). |
 
 JTF-5 is closed. Batch A must not reopen safe-area CSS. JTF-11 must add the iPhone 18 Pro Home Screen standalone safe-area scenario to the regression checklist.
 

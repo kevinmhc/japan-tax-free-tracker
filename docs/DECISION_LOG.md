@@ -2,7 +2,7 @@
 
 **Document:** DECISION_LOG.md  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** Living log. Updated on 3 December 2026 for **GOV-001** (Founder approval of the seven operating principles) and **Founder Acceptance of JTF-5**. Documentation only. Application functionality was not changed.
+**Status:** Living log. Updated on 3 December 2026 for **GOV-001** (Founder approval of the seven operating principles), **Founder Acceptance of JTF-5**, **Founder approval of the DEC-010 minimum free-feature list**, and the **Product Manager’s formal clarification of DEC-008**. Documentation only. Application functionality was not changed.
 
 **Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
 
@@ -49,34 +49,42 @@ GOV-001 also states that **premium feature allocation, pricing, future destinati
 | DEC-005 | 2026-12-03, Directive V1.0 §3 item 2 | 2026-12-03, GOV-001 principle 2 | Approved | Web App First. | GOV-001; originally proposed as “Prioritise the installable web app over native applications.” | **Wording refinement:** GOV-001’s “Web App First” is treated as the same decision as the original sentence. Aligns with DISCOVERY-001 engineering advice (Apple Guideline 4.2 risk for a thin website wrapper; US$99/year developer account is incidental). Native distribution remains unapproved. |
 | DEC-006 | 2026-12-03, Directive V1.0 §3 item 3 | 2026-12-03, GOV-001 principle 3 | Approved | Backward compatibility for existing records and backups. | GOV-001; originally proposed as “Preserve existing records and backup compatibility.” | Wording is equivalent. Current store is schema version 2 under `japan-tax-free-purchases-v1`. v1 JSON backups still import with safe defaults. Any schema change must remain import-compatible; do not rename the storage key. |
 | DEC-007 | 2026-12-03, Directive V1.0 §3 item 4 | 2026-12-03, GOV-001 principle 4 | Approved | No collection of passport, payment card or banking credentials. | GOV-001; originally proposed as “Do not collect passport, payment card or banking credentials.” | Wording is equivalent. Already a non-negotiable tracker constraint in DISCOVERY-001. No such fields exist in the app or export. Sprint 1 and Batch A must not add them. |
-| DEC-008 | 2026-12-03, Directive V1.0 §3 item 5 | 2026-12-03, GOV-001 principle 5 | Approved | No refund intermediation or operator registration on behalf of users. | GOV-001; originally proposed as “Do not act as a refund operator.” | **Wording refinement — approved text is authoritative.** See the DEC-008 scope note below. |
+| DEC-008 | 2026-12-03, Directive V1.0 §3 item 5 | 2026-12-03, GOV-001 principle 5 | Approved | No refund intermediation or operator registration on behalf of users. | GOV-001; originally proposed as “Do not act as a refund operator.” | **Wording refinement — approved text is authoritative.** The Product Manager formally clarified the scope on 2026-12-03 (see below). The restriction applies to the commercial product and its associated services. A separate personal assistant may help the Founder with registration under stated conditions, and must not become an indirect commercial refund-intermediation service. The product itself must still not offer in-app operator registration, login to operator platforms, or refund intermediation. |
 | DEC-009 | 2026-12-03, Directive V1.0 §3 item 6 | 2026-12-03, GOV-001 principle 6 | Approved | Beta validation before monetisation infrastructure. | GOV-001; originally proposed as “Launch a public beta before implementing paid features.” | **Wording refinement:** “monetisation infrastructure” is slightly broader than “paid features.” Authoritative reading: no payment, paywall or monetisation infrastructure before a public beta has been validated. Places that work in Phase 2, after Sprint 4. Pricing and premium allocation remain **not decided**. |
-| DEC-010 | 2026-12-03, Directive V1.0 §3 item 7 | 2026-12-03, GOV-001 principle 7 | Approved | Essential features remain free. | GOV-001; originally proposed as “Keep essential refund information, data recovery and basic risk warnings accessible to free users.” | **Wording refinement:** GOV-001 states the principle; it does **not** freeze the exact feature list. The original Directive text remains useful guidance for what “essential” should cover. The proposed essential-free scope is below and awaits PM / Founder confirmation of the exact list. |
+| DEC-010 | 2026-12-03, Directive V1.0 §3 item 7 | 2026-12-03, GOV-001 principle 7 | Approved | Essential features remain free. | GOV-001; originally proposed as “Keep essential refund information, data recovery and basic risk warnings accessible to free users.” | **Wording refinement:** GOV-001 approved the principle and did not itself freeze a feature list. On 2026-12-03 the Founder further approved the exact minimum free-feature guarantee below, under the same decision ID. The original Directive text remains useful guidance. This list approval does not accelerate unstarted work into Sprint 1 and does not authorise application changes. |
 
-### DEC-008 scope note (flag for Product Manager)
+### DEC-008 scope (Product Manager clarification, 2026-12-03)
 
 Approved wording: **“No refund intermediation or operator registration on behalf of users.”**
 
-Engineering interpretation, for PM confirmation if needed:
+This is no longer an open Product Manager flag. On 2026-12-03 the Product Manager formally clarified the scope as follows:
 
-- This constraint applies to **this product** (the installable web app, and any later official product surface).
-- The product must **not** register users on refund-operator platforms, log into those platforms, or intermediate refunds.
-- Do **not** implement any in-app operator registration.
-- Kevin’s **separate personal assistant bot**, which may help him register **after showing a draft submission and receiving an explicit yes**, is **outside this product**. Engineering will **not** silently extend DEC-008 to ban that assistant unless the Product Manager says so.
-- The product/assistant split already recorded in [PRODUCT_VISION.md](./PRODUCT_VISION.md) §6 remains the recommended boundary.
+- The no-refund-intermediation restriction applies to the **commercial product and its associated services**.
+- A **separate personal assistant** may assist the Founder with registration, subject to operator terms, appropriate permissions, explicit approval before submission, and secure handling of personal information.
+- The personal assistant must **not** become an indirect commercial refund-intermediation service.
 
-### Proposed essential-free scope (under DEC-010; not itself approved as a frozen list)
+DEC-008 is **not** weakened for the product. The product must still not offer in-app operator registration, log in to operator platforms, or intermediate refunds. Do **not** implement any in-app operator registration. The product/assistant split recorded in [PRODUCT_VISION.md](./PRODUCT_VISION.md) §6 remains the recommended boundary.
 
-Approval of DEC-010 establishes that essential features stay free. It does **not**, by itself, adopt a feature list or a paywall. Engineering **proposes** the following essential-free scope, consistent with the original Directive V1.0 §3 wording and with the Sprint 1 assessment recommendation. **Awaiting PM / Founder confirmation of the exact list.** No premium catalogue is invented here.
+### Minimum free-feature guarantee (DEC-010; Founder-approved 2026-12-03)
 
-| Proposed essential-free capability | What that means in the current product |
-|---|---|
-| Operator comparison | The Operators tab: account / cash / fee / CVV comparison, 未確認 labelling, source links and the researched-on date. |
-| Estimate caveats | 估計 / Estimate labelling, unknown-fee behaviour, and copy that estimates are not a guaranteed payout. |
-| Deadline and customs warnings | 90-day customs deadline, sourced operator deadlines, and 離境清單 reminders (kiosk / Visit Japan Web, unregistered items, cash-network notes). |
-| Data recovery | JSON export and import (v1/v2 compatible). On-device recovery work in JTF-10, once implemented, should also remain available to free users. |
+**Approval history (preserved):** DEC-010 was proposed in Directive V1.0 §3, approved as a principle under GOV-001 on 2026-12-03, and remains **Approved** under that ID. On the same date, the Founder further approved the exact minimum free-feature guarantee below. This is not a new decision ID.
 
-Do not put numeric estimates, operator comparison, deadline warnings or export/import behind a future paywall without a further decision. Putting estimates behind a paywall would worsen liability and conflict with the “Reduce Uncertainty” pillar.
+These features must remain accessible without payment once implemented. This is a **minimum guarantee**, not a ceiling on free functionality. Moving any guaranteed feature behind a paywall requires explicit Founder approval.
+
+This list approval does **not** accelerate future features into Sprint 1 (JTF-19 and other unstarted work stay where they are on the roadmap) and does **not** authorise application changes or production deployment.
+
+Authoritative list:
+
+1. Basic trip management.
+2. Manual purchase record creation, editing and deletion.
+3. Basic refund estimates.
+4. Refund operator and refund method comparisons.
+5. Estimate disclosures, sources and verification dates.
+6. Essential deadline and customs warnings.
+7. Basic refund status tracking.
+8. Manual actual refund recording (JTF-19).
+9. Data import and export.
+10. Local data recovery (JTF-10).
 
 ---
 
@@ -107,7 +115,17 @@ No other informal engineering IDs are carried into this package.
 | Destination expansion sequence (South Korea, Taiwan, Singapore, Thailand, Europe, Australia, others) | 2026-12-03 | Provisional | PM Directive V1.1; restated in GOV-001 | Japan only for the initial release. Sequence remains subject to further validation and approval. |
 | Premium feature allocation and pricing | 2026-12-03 | Not decided | GOV-001 | Freemium (DEC-002) and “essential remains free” (DEC-010) are approved; the paid catalogue and prices are not. |
 | Backend architecture | 2026-12-03 | Not decided | GOV-001 | Local-first for the initial beta (DEC-004) is approved. A later backend is a separate design. |
-| Exact essential-free feature list | 2026-12-03 | Proposed | Under DEC-010; this log | See the proposed list above. |
 | Native App Store / Play Store clients | — | Provisional / not decided | DISCOVERY-001 §7.3; superseded as *advice* now that DEC-005 is approved | Do not start a native wrapper to occupy an app store. |
 
-GOV-001 and Founder Acceptance of JTF-5 do **not** authorise Sprint 1 application implementation or a production release. Batch A (JTF-10, JTF-11) remains planning only until a final implementation approval.
+The exact essential-free feature list is no longer a proposed item: it is Founder-approved under **DEC-010** (2026-12-03). See the minimum free-feature guarantee above. Premium allocation and pricing remain not decided.
+
+GOV-001, Founder Acceptance of JTF-5, Founder approval of the DEC-010 minimum free-feature list, and the Product Manager’s DEC-008 clarification do **not** authorise Sprint 1 application implementation or a production release.
+
+**Batch A (JTF-10, JTF-11) status (2026-12-03):** the Product Manager accepted the objectives and proposed scope in principle, with these requirements: no silent data loss or destructive recovery; preserve existing records and legacy backup compatibility; failed imports must not overwrite existing records; recovery must remain local-first; establish repeatable regression tests; include the verified iPhone standalone safe-area scenario; use synthetic test data; rollback must preserve user data compatibility, not merely application code; no unnecessary architectural refactoring. The existing Batch A plan remains under final Product Manager review and still awaits Founder implementation approval. No application changes or production deployment are authorised.
+
+---
+
+## Founder implementation approval for Batch A (2026-12-03)
+
+After the documentation update above, the Founder approved implementation of Sprint 1 Batch A (**JTF-10** and **JTF-11** only), including the four mandatory amendments and five open-point decisions in the PM Final Review dated 2026-12-03. That approval covers development on a branch other than `main`. It does **not** approve a merge to `main`, a production deploy, or a change to the live GitHub Pages site, which stays at cache-bust `?v=6` until a separate Founder release approval.
+
