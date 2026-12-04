@@ -1179,3 +1179,29 @@ button:focus-visible, .tab-btn:focus-visible, .btn-chip:focus-visible {
   /* Insets already come from --safe-* / env(safe-area-inset-*).
      black-translucent draws under the status bar; padding keeps content clear. */
 }
+
+/* Recovery and destructive-confirm UI. Does not change safe-area padding. */
+.recovery-banner,
+.save-banner {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 149, 0, 0.14);
+  border: 1px solid rgba(255, 149, 0, 0.4);
+  color: var(--label);
+}
+.recovery-banner p,
+.save-banner { margin: 0 0 8px; font-size: 14px; line-height: 1.4; }
+.save-banner { margin-bottom: 12px; }
+.ack-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ack-row input { margin-top: 3px; flex: none; }
+.modal-actions.stack { flex-direction: column; }
+.modal-actions.stack button { flex: none; width: 100%; }
+button:disabled { opacity: 0.45; }

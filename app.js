@@ -301,46 +301,523 @@
     };
   }
 
-  function loadStore() {
+  var LAST_GOOD_KEY = "japan-tax-free-purchases-v1-last-good";
+  var CORRUPT_KEY = "japan-tax-free-purchases-v1-corrupt";
+  var CLEANUP_PENDING_KEY = "japan-tax-free-purchases-v1-cleanup-pending";
+
+  var recoveryState = {
+    active: false,
+    kind: "",
+    raw: "",
+    invalidCount: 0,
+    validCount: 0,
+    totalCount: 0,
+    corruptStashed: false,
+    readableStore: null
+  };
+  var recoveryCleanupPending = false;
+
+  function blankRecovery() {
+    recoveryState.active = false;
+    recoveryState.kind = "";
+    recoveryState.raw = "";
+    recoveryState.invalidCount = 0;
+    recoveryState.validCount = 0;
+    recoveryState.totalCount = 0;
+    recoveryState.corruptStashed = false;
+    recoveryState.readableStore = null;
+  }
+
+  function getRecoveryState() {
+    return {
+      active: recoveryState.active,
+      kind: recoveryState.kind,
+      raw: recoveryState.raw,
+      invalidCount: recoveryState.invalidCount,
+      validCount: recoveryState.validCount,
+      totalCount: recoveryState.totalCount,
+      corruptStashed: recoveryState.corruptStashed,
+      cleanupPending: recoveryCleanupPending
+    };
+  }
+
+  function storageGet(key) {
     try {
-      var raw = global.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return emptyStore();
-      var data = JSON.parse(raw);
-      if (!data || typeof data !== "object" || !Array.isArray(data.purchases)) {
-        return emptyStore();
-      }
-      var cleaned = [];
-      for (var i = 0; i < data.purchases.length; i++) {
-        var p = normalizePurchase(data.purchases[i], false);
-        if (p) cleaned.push(p);
-      }
-      var groupBy = data.groupBy === "operator" || data.groupBy === "trip" ? data.groupBy : "date";
-      var checks = data.checks && typeof data.checks === "object" ? data.checks : {};
-      var departureDate = data.departureDate && parseLocalDate(String(data.departureDate)) ? String(data.departureDate) : "";
-      var airport = data.airport != null ? String(data.airport) : "";
-      return {
-        version: SCHEMA_VERSION,
-        purchases: cleaned,
-        departureDate: departureDate,
-        airport: airport,
-        checks: checks,
-        groupBy: groupBy
-      };
+      if (!global.localStorage) return { ok: false, code: "storage-error", value: null };
+      return { ok: true, value: global.localStorage.getItem(key) };
     } catch (err) {
-      return emptyStore();
+      return { ok: false, code: "storage-error", value: null };
     }
   }
 
-  function saveStore(store) {
+  function storageSet(key, value) {
+    try {
+      if (!global.localStorage) return { ok: false, code: "write-failed" };
+      global.localStorage.setItem(key, value);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, code: "write-failed" };
+    }
+  }
+
+  function storageRemove(key) {
+    try {
+      if (!global.localStorage) return { ok: false, code: "write-failed" };
+      global.localStorage.removeItem(key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, code: "write-failed" };
+    }
+  }
+
+  function storePayload(store) {
+    var groupBy = store && (store.groupBy === "operator" || store.groupBy === "trip") ? store.groupBy : "date";
+    return {
+      version: SCHEMA_VERSION,
+      purchases: (store && store.purchases) || [],
+      departureDate: (store && store.departureDate) || "",
+      airport: (store && store.airport) || "",
+      checks: (store && store.checks) || {},
+      groupBy: groupBy
+    };
+  }
+
+  function storeFromData(data, purchases) {
+    var groupBy = data.groupBy === "operator" || data.groupBy === "trip" ? data.groupBy : "date";
+    var checks = data.checks && typeof data.checks === "object" && !Array.isArray(data.checks) ? data.checks : {};
+    var departureDate = data.departureDate && parseLocalDate(String(data.departureDate)) ? String(data.departureDate) : "";
+    var airport = data.airport != null ? String(data.airport) : "";
+    return {
+      version: SCHEMA_VERSION,
+      purchases: purchases,
+      departureDate: departureDate,
+      airport: airport,
+      checks: checks,
+      groupBy: groupBy
+    };
+  }
+
+  function classifyRaw(raw) {
+    if (raw === null || raw === "") return { kind: "missing" };
+    var data;
+    try {
+      data = JSON.parse(raw);
+    } catch (err) {
+      return { kind: "corrupt", raw: raw, reason: "json" };
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.purchases)) {
+      return { kind: "corrupt", raw: raw, reason: "shape" };
+    }
+    var valid = [];
+    var invalid = 0;
+    var i;
+    for (i = 0; i < data.purchases.length; i++) {
+      var p = normalizePurchase(data.purchases[i], false);
+      if (p) valid.push(p);
+      else invalid += 1;
+    }
+    var store = storeFromData(data, valid);
+    if (invalid > 0) {
+      return {
+        kind: "partial",
+        raw: raw,
+        store: store,
+        invalidCount: invalid,
+        validCount: valid.length,
+        totalCount: data.purchases.length
+      };
+    }
+    return { kind: "ok", raw: raw, store: store };
+  }
+
+  function enterRecovery(kind, raw, counts, readable) {
+    var stashed = false;
+    if (typeof raw === "string" && raw) stashed = storageSet(CORRUPT_KEY, raw).ok;
+    recoveryState.active = true;
+    recoveryState.kind = kind;
+    recoveryState.raw = typeof raw === "string" ? raw : "";
+    recoveryState.invalidCount = counts ? counts.invalidCount : 0;
+    recoveryState.validCount = counts ? counts.validCount : 0;
+    recoveryState.totalCount = counts ? counts.totalCount : 0;
+    recoveryState.corruptStashed = stashed;
+    recoveryState.readableStore = readable || null;
+  }
+
+  function loadResult(status, store) {
+    return {
+      ok: status === "ok" || status === "empty",
+      status: status,
+      store: store,
+      recovery: getRecoveryState()
+    };
+  }
+
+  function readCleanupMarker() {
+    var read = storageGet(CLEANUP_PENDING_KEY);
+    if (!read.ok) return { ok: false, code: "storage-error", pending: true, primaryCleared: false };
+    if (read.value === null || read.value === "") {
+      return { ok: true, pending: false, primaryCleared: false };
+    }
+    var primaryCleared = true;
+    try {
+      var data = JSON.parse(read.value);
+      primaryCleared = !!(data && data.primaryCleared === true);
+    } catch (err) {
+      primaryCleared = true;
+    }
+    return { ok: true, pending: true, primaryCleared: primaryCleared };
+  }
+
+  function writeCleanupMarker(primaryCleared) {
+    var payload = JSON.stringify({
+      version: SCHEMA_VERSION,
+      primaryCleared: !!primaryCleared,
+      quarantine: ["last-good", "corrupt"]
+    });
+    var wrote = storageSet(CLEANUP_PENDING_KEY, payload);
+    if (!wrote.ok) return { ok: false, code: "write-failed" };
+    recoveryCleanupPending = true;
+    return { ok: true };
+  }
+
+  function clearCleanupMarker() {
+    var removed = storageRemove(CLEANUP_PENDING_KEY);
+    var left = storageGet(CLEANUP_PENDING_KEY);
+    return removed.ok && left.ok && !left.value;
+  }
+
+  function removeRecoveryCopies() {
+    var lastRemoved = storageRemove(LAST_GOOD_KEY);
+    var corruptRemoved = storageRemove(CORRUPT_KEY);
+    var lastLeft = storageGet(LAST_GOOD_KEY);
+    var corruptLeft = storageGet(CORRUPT_KEY);
+    return lastRemoved.ok && corruptRemoved.ok &&
+      lastLeft.ok && corruptLeft.ok &&
+      !lastLeft.value && !corruptLeft.value;
+  }
+
+  function finishQuarantine() {
+    if (!removeRecoveryCopies()) {
+      recoveryCleanupPending = true;
+      return false;
+    }
+    var markerGone = clearCleanupMarker();
+    recoveryCleanupPending = !markerGone;
+    return markerGone;
+  }
+
+  function restoreBlockedReason() {
+    var marker = readCleanupMarker();
+    if (!marker.ok) return "storage-error";
+    if (marker.pending || recoveryCleanupPending) return "cleanup-pending";
+    return "";
+  }
+
+  function performDeletion(options) {
+    var preserve = !!(options && options.preserveClearedPrimary);
+    var marker = readCleanupMarker();
+    if (!marker.ok) {
+      return { ok: false, code: "storage-error", complete: false, primaryCleared: false, recoveryCleared: false };
+    }
+    var alreadyCleared = marker.pending && marker.primaryCleared;
+    if (!(preserve && alreadyCleared)) {
+      if (!marker.pending || marker.primaryCleared) {
+        var started = writeCleanupMarker(false);
+        if (!started.ok) {
+          return { ok: false, code: "write-failed", complete: false, primaryCleared: false, recoveryCleared: false };
+        }
+      }
+      var json = JSON.stringify(storePayload(emptyStore()));
+      var primary = storageSet(STORAGE_KEY, json);
+      if (!primary.ok) {
+        return { ok: false, code: "write-failed", complete: false, primaryCleared: false, recoveryCleared: false };
+      }
+      var marked = writeCleanupMarker(true);
+      if (!marked.ok) {
+        blankRecovery();
+        recoveryCleanupPending = true;
+        return {
+          ok: false,
+          code: "write-failed",
+          complete: false,
+          primaryCleared: true,
+          recoveryCleared: false,
+          store: emptyStore()
+        };
+      }
+    }
+    blankRecovery();
+    if (!finishQuarantine()) {
+      return {
+        ok: false,
+        code: "recovery-cleanup-failed",
+        complete: false,
+        primaryCleared: true,
+        recoveryCleared: false,
+        store: emptyStore()
+      };
+    }
+    var after = storageGet(STORAGE_KEY);
+    var classified = after.ok ? classifyRaw(after.value) : { kind: "missing" };
+    var store = classified.kind === "ok" ? classified.store : emptyStore();
+    return {
+      ok: true,
+      code: "ok",
+      complete: true,
+      primaryCleared: true,
+      recoveryCleared: true,
+      store: store
+    };
+  }
+
+  function loadStore() {
+    var marker = readCleanupMarker();
+    var read = storageGet(STORAGE_KEY);
+    if (!read.ok || !marker.ok) {
+      enterRecovery("storage", "", null, null);
+      recoveryState.corruptStashed = false;
+      if (!marker.ok) recoveryCleanupPending = true;
+      else recoveryCleanupPending = !!marker.pending;
+      return loadResult("storage-error", emptyStore());
+    }
+    recoveryCleanupPending = !!marker.pending;
+    if (marker.pending) {
+      blankRecovery();
+      recoveryCleanupPending = true;
+      var pendingClass = classifyRaw(read.value);
+      if (pendingClass.kind === "ok") return loadResult("ok", pendingClass.store);
+      if (pendingClass.kind === "missing") return loadResult("empty", emptyStore());
+      return loadResult("cleanup-pending", emptyStore());
+    }
+    var classified = classifyRaw(read.value);
+    if (classified.kind === "missing") {
+      blankRecovery();
+      return loadResult("empty", emptyStore());
+    }
+    if (classified.kind === "ok") {
+      blankRecovery();
+      return loadResult("ok", classified.store);
+    }
+    if (classified.kind === "partial") {
+      enterRecovery("partial", classified.raw, {
+        invalidCount: classified.invalidCount,
+        validCount: classified.validCount,
+        totalCount: classified.totalCount
+      }, classified.store);
+      return loadResult("partial", emptyStore());
+    }
+    enterRecovery("corrupt", classified.raw, null, null);
+    return loadResult("corrupt", emptyStore());
+  }
+
+  function saveStore(store, options) {
+    var force = options && options.force;
+    if (recoveryState.active && !force) {
+      return {
+        ok: false,
+        code: "recovery-active",
+        persisted: false,
+        lastGoodUpdated: false,
+        recoveryCleanupPending: recoveryCleanupPending
+      };
+    }
+    var json = JSON.stringify(storePayload(store));
+    var primary = storageSet(STORAGE_KEY, json);
+    if (!primary.ok) {
+      return {
+        ok: false,
+        code: "write-failed",
+        persisted: false,
+        lastGoodUpdated: false,
+        recoveryCleanupPending: recoveryCleanupPending
+      };
+    }
+    if (recoveryCleanupPending) finishQuarantine();
+    if (recoveryCleanupPending) {
+      return {
+        ok: true,
+        code: "ok",
+        persisted: true,
+        lastGoodUpdated: false,
+        recoveryCleanupPending: true
+      };
+    }
+    var last = storageSet(LAST_GOOD_KEY, json);
+    return {
+      ok: true,
+      code: "ok",
+      persisted: true,
+      lastGoodUpdated: last.ok,
+      recoveryCleanupPending: false
+    };
+  }
+
+  function peekLastGood() {
+    var blocked = restoreBlockedReason();
+    if (blocked) return { ok: false, code: blocked };
+    var read = storageGet(LAST_GOOD_KEY);
+    if (!read.ok) return { ok: false, code: "storage-error" };
+    if (!read.value) return { ok: false, code: "no-last-good" };
+    var classified = classifyRaw(read.value);
+    if (classified.kind !== "ok") return { ok: false, code: "last-good-invalid" };
+    return { ok: true, code: "ok", store: classified.store, raw: read.value };
+  }
+
+  function restoreLastGood() {
+    var blocked = restoreBlockedReason();
+    if (blocked) return { ok: false, code: blocked, persisted: false };
+    if (!recoveryState.active) return { ok: false, code: "no-recovery" };
+    var snap = peekLastGood();
+    if (!snap.ok) return { ok: false, code: snap.code || "no-last-good", persisted: false };
+    var written = storageSet(STORAGE_KEY, snap.raw);
+    if (!written.ok) return { ok: false, code: "write-failed", persisted: false };
+    storageRemove(CORRUPT_KEY);
+    blankRecovery();
+    return { ok: true, code: "ok", store: snap.store };
+  }
+
+  function acceptReadableRecords(ack) {
+    if (!recoveryState.active || recoveryState.kind !== "partial") {
+      return { ok: false, code: "not-partial" };
+    }
+    if (!ack) return { ok: false, code: "ack-required" };
+    if (!recoveryState.readableStore || !recoveryState.validCount) {
+      return { ok: false, code: "nothing-readable" };
+    }
+    var next = recoveryState.readableStore;
+    var dropped = recoveryState.invalidCount;
+    var kept = recoveryState.validCount;
+    var saved = saveStore(next, { force: true });
+    if (!saved.ok) return { ok: false, code: saved.code || "write-failed", persisted: false };
+    var corruptRemoved = storageRemove(CORRUPT_KEY);
+    var corruptLeft = storageGet(CORRUPT_KEY);
+    var corruptCleared = corruptRemoved.ok && corruptLeft.ok && !corruptLeft.value;
+    blankRecovery();
+    return {
+      ok: true,
+      code: "ok",
+      store: next,
+      kept: kept,
+      dropped: dropped,
+      corruptCleared: corruptCleared,
+      lastGoodUpdated: saved.lastGoodUpdated
+    };
+  }
+
+  function discardRecovery(ack) {
+    if (!ack) return { ok: false, code: "ack-required" };
+    if (!recoveryState.active) return { ok: false, code: "no-recovery" };
+    return performDeletion();
+  }
+
+  function clearStoredData() {
+    return performDeletion();
+  }
+
+  function retryDeletionCleanup() {
+    var marker = readCleanupMarker();
+    if (!marker.ok) {
+      return { ok: false, code: "storage-error", complete: false, primaryCleared: false, recoveryCleared: false };
+    }
+    if (!marker.pending) {
+      recoveryCleanupPending = false;
+      var current = storageGet(STORAGE_KEY);
+      var classified = current.ok ? classifyRaw(current.value) : { kind: "missing" };
+      return {
+        ok: true,
+        code: "nothing-pending",
+        complete: true,
+        primaryCleared: true,
+        recoveryCleared: true,
+        store: classified.kind === "ok" ? classified.store : emptyStore()
+      };
+    }
+    return performDeletion({ preserveClearedPrimary: true });
+  }
+
+  function hasRecoveryResidue() {
+    if (recoveryState.active || recoveryCleanupPending) return true;
+    var marker = readCleanupMarker();
+    if (!marker.ok || marker.pending) return true;
+    var last = storageGet(LAST_GOOD_KEY);
+    var corrupt = storageGet(CORRUPT_KEY);
+    if (!last.ok || !corrupt.ok) return true;
+    return !!(last.value || corrupt.value);
+  }
+
+  function languageFromImport(mode, extras) {
+    if (mode !== "replace" || !extras) return "";
+    if (extras.uiLang === "zh" || extras.uiLang === "en") return extras.uiLang;
+    return "";
+  }
+
+  function currentUiLang() {
+    var api = i18n();
+    if (!api.getLang) return "";
+    var lang = api.getLang();
+    if (lang === "zh" || lang === "en") return lang;
+    return "";
+  }
+
+  function exportPayload(purchasesOrStore, now) {
+    var purchases;
+    var extras = { departureDate: "", airport: "", checks: {}, groupBy: "date" };
+    var explicitLang = "";
+    if (purchasesOrStore && !Array.isArray(purchasesOrStore) && Array.isArray(purchasesOrStore.purchases)) {
+      purchases = purchasesOrStore.purchases;
+      extras.departureDate = purchasesOrStore.departureDate || "";
+      extras.airport = purchasesOrStore.airport || "";
+      extras.checks = purchasesOrStore.checks || {};
+      extras.groupBy = purchasesOrStore.groupBy || "date";
+      if (purchasesOrStore.uiLang === "zh" || purchasesOrStore.uiLang === "en") explicitLang = purchasesOrStore.uiLang;
+    } else {
+      purchases = purchasesOrStore || [];
+    }
     var payload = {
       version: SCHEMA_VERSION,
-      purchases: store.purchases,
-      departureDate: store.departureDate || "",
-      airport: store.airport || "",
-      checks: store.checks || {},
-      groupBy: store.groupBy || "date"
+      exportedAt: (now || new Date()).toISOString(),
+      purchases: purchases,
+      departureDate: extras.departureDate,
+      airport: extras.airport,
+      checks: extras.checks,
+      groupBy: extras.groupBy
     };
-    global.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    var lang = explicitLang || currentUiLang();
+    if (lang === "zh" || lang === "en") payload.uiLang = lang;
+    return payload;
+  }
+
+  function parseImport(text) {
+    var data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      return { ok: false, error: "import.errorJson" };
+    }
+    var list = null;
+    if (Array.isArray(data)) list = data;
+    else if (data && typeof data === "object" && Array.isArray(data.purchases)) list = data.purchases;
+    else return { ok: false, error: "import.errorShape" };
+
+    var purchases = [];
+    var skipped = 0;
+    for (var i = 0; i < list.length; i++) {
+      var p = normalizePurchase(list[i], true);
+      if (p) purchases.push(p);
+      else skipped += 1;
+    }
+    if (!purchases.length) {
+      return { ok: false, error: "import.errorNone", skipped: skipped };
+    }
+    var extras = {};
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      extras.departureDate = data.departureDate && parseLocalDate(String(data.departureDate)) ? String(data.departureDate) : "";
+      extras.airport = data.airport != null ? String(data.airport) : "";
+      extras.checks = data.checks && typeof data.checks === "object" ? data.checks : {};
+      extras.groupBy = data.groupBy === "operator" || data.groupBy === "trip" || data.groupBy === "date" ? data.groupBy : "";
+      if (data.uiLang === "zh" || data.uiLang === "en") extras.uiLang = data.uiLang;
+    }
+    return { ok: true, purchases: purchases, skipped: skipped, extras: extras };
   }
 
   /* ---------- Totals, estimates, grouping ---------- */
@@ -491,65 +968,14 @@
     return groups;
   }
 
-  function exportPayload(purchasesOrStore, now) {
-    var purchases;
-    var extras = { departureDate: "", airport: "", checks: {}, groupBy: "date" };
-    if (purchasesOrStore && !Array.isArray(purchasesOrStore) && Array.isArray(purchasesOrStore.purchases)) {
-      purchases = purchasesOrStore.purchases;
-      extras.departureDate = purchasesOrStore.departureDate || "";
-      extras.airport = purchasesOrStore.airport || "";
-      extras.checks = purchasesOrStore.checks || {};
-      extras.groupBy = purchasesOrStore.groupBy || "date";
-    } else {
-      purchases = purchasesOrStore || [];
-    }
-    return {
-      version: SCHEMA_VERSION,
-      exportedAt: (now || new Date()).toISOString(),
-      purchases: purchases,
-      departureDate: extras.departureDate,
-      airport: extras.airport,
-      checks: extras.checks,
-      groupBy: extras.groupBy
-    };
-  }
-
-  function parseImport(text) {
-    var data;
-    try {
-      data = JSON.parse(text);
-    } catch (err) {
-      return { ok: false, error: "That file is not valid JSON." };
-    }
-    var list = null;
-    if (Array.isArray(data)) list = data;
-    else if (data && typeof data === "object" && Array.isArray(data.purchases)) list = data.purchases;
-    else return { ok: false, error: "The file must contain a purchases array." };
-
-    var purchases = [];
-    var skipped = 0;
-    for (var i = 0; i < list.length; i++) {
-      var p = normalizePurchase(list[i], true);
-      if (p) purchases.push(p);
-      else skipped += 1;
-    }
-    if (!purchases.length) {
-      return { ok: false, error: "No valid purchases found in that file.", skipped: skipped };
-    }
-    var extras = {};
-    if (data && typeof data === "object" && !Array.isArray(data)) {
-      extras.departureDate = data.departureDate && parseLocalDate(String(data.departureDate)) ? String(data.departureDate) : "";
-      extras.airport = data.airport != null ? String(data.airport) : "";
-      extras.checks = data.checks && typeof data.checks === "object" ? data.checks : {};
-      extras.groupBy = data.groupBy === "operator" || data.groupBy === "trip" || data.groupBy === "date" ? data.groupBy : "";
-    }
-    return { ok: true, purchases: purchases, skipped: skipped, extras: extras };
-  }
 
   var API = {
     OPERATORS: OPERATORS,
     STATUSES: STATUSES,
     STORAGE_KEY: STORAGE_KEY,
+    LAST_GOOD_KEY: LAST_GOOD_KEY,
+    CORRUPT_KEY: CORRUPT_KEY,
+    CLEANUP_PENDING_KEY: CLEANUP_PENDING_KEY,
     SCHEMA_VERSION: SCHEMA_VERSION,
     parseLocalDate: parseLocalDate,
     formatLocalDate: formatLocalDate,
@@ -564,6 +990,18 @@
     exportPayload: exportPayload,
     parseImport: parseImport,
     groupPurchases: groupPurchases,
+    loadStore: loadStore,
+    saveStore: saveStore,
+    emptyStore: emptyStore,
+    getRecoveryState: getRecoveryState,
+    restoreLastGood: restoreLastGood,
+    peekLastGood: peekLastGood,
+    acceptReadableRecords: acceptReadableRecords,
+    discardRecovery: discardRecovery,
+    clearStoredData: clearStoredData,
+    retryDeletionCleanup: retryDeletionCleanup,
+    hasRecoveryResidue: hasRecoveryResidue,
+    languageFromImport: languageFromImport,
     t: t,
     formatEstimate: formatEstimate,
     estimateNotes: estimateNotes
@@ -677,6 +1115,34 @@
     el.btnSettings = $("btn-settings");
     el.btnSettingsDone = $("btn-settings-done");
     el.langSelect = $("lang-select");
+    el.recoveryBanner = $("recovery-banner");
+    el.recoveryBannerText = $("recovery-banner-text");
+    el.cleanupBanner = $("cleanup-banner");
+    el.cleanupBannerText = $("cleanup-banner-text");
+    el.btnCleanupRetry = $("btn-cleanup-retry");
+    el.btnRecoveryOpen = $("btn-recovery-open");
+    el.saveError = $("save-error");
+    el.recoveryModal = $("recovery-modal");
+    el.recoveryDetail = $("recovery-detail");
+    el.recoveryError = $("recovery-error");
+    el.recoveryAck = $("recovery-ack");
+    el.btnRecoveryDownload = $("btn-recovery-download");
+    el.btnRecoveryRestore = $("btn-recovery-restore");
+    el.btnRecoveryRetry = $("btn-recovery-retry");
+    el.btnRecoveryKeep = $("btn-recovery-keep");
+    el.btnRecoveryDiscard = $("btn-recovery-discard");
+    el.btnRecoveryClose = $("btn-recovery-close");
+    el.clearModal = $("clear-modal");
+    el.clearAck = $("clear-ack");
+    el.clearResult = $("clear-result");
+    el.btnClearExport = $("btn-clear-export");
+    el.btnClearCancel = $("btn-clear-cancel");
+    el.btnClearConfirm = $("btn-clear-confirm");
+    el.importChoose = $("import-choose");
+    el.importConfirm = $("import-confirm");
+    el.btnImportBack = $("btn-import-back");
+    el.btnImportExport = $("btn-import-export");
+    el.btnImportReplaceConfirm = $("btn-import-replace-confirm");
   }
 
   function fillSelects() {
@@ -790,6 +1256,8 @@
       var api = operatorsApi();
       if (typeof api.mountList === "function") api.mountList();
     }
+    renderRecovery();
+    renderCleanup();
   }
 
   function renderDeadlines(items) {
@@ -1073,6 +1541,10 @@
   }
 
   function openSheet(purchase) {
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
     state.editingId = purchase ? purchase.id : null;
     state.taxAutoRate = null;
     state.allowDeadlineAutofill = !purchase;
@@ -1141,35 +1613,90 @@
       showFormError(t("form.errorOther"));
       return;
     }
-    var list = state.store.purchases.slice();
+    var next = cloneStore(state.store);
+    var list = next.purchases.slice();
     var idx = -1;
     for (var i = 0; i < list.length; i++) {
       if (list[i].id === p.id) idx = i;
     }
     if (idx >= 0) list[idx] = p;
     else list.push(p);
-    state.store.purchases = list;
-    saveStore(state.store);
+    next.purchases = list;
+    if (!commitStore(next)) return;
     closeSheet();
     render();
   }
 
   function deletePurchase(id) {
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
     var p = findPurchase(id);
     if (!p) return;
     var ok = global.confirm(t("import.deleteConfirm", { shop: p.shop }));
     if (!ok) return;
-    state.store.purchases = state.store.purchases.filter(function (row) { return row.id !== id; });
-    saveStore(state.store);
+    var next = cloneStore(state.store);
+    next.purchases = next.purchases.filter(function (row) { return row.id !== id; });
+    if (!commitStore(next)) return;
     render();
   }
 
-  function exportJson() {
-    var payload = exportPayload(state.store);
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  function cloneStore(store) {
+    return {
+      version: SCHEMA_VERSION,
+      purchases: (store.purchases || []).slice(),
+      departureDate: store.departureDate || "",
+      airport: store.airport || "",
+      checks: Object.assign({}, store.checks || {}),
+      groupBy: store.groupBy || "date"
+    };
+  }
+
+  function showSaveBanner(message) {
+    if (!el.saveError) return;
+    el.saveError.hidden = false;
+    el.saveError.textContent = message;
+  }
+
+  function hideSaveBanner() {
+    if (!el.saveError) return;
+    el.saveError.hidden = true;
+    el.saveError.textContent = "";
+  }
+
+  function applyLoadResult(result) {
+    if (result.status === "ok" || result.status === "empty" || result.status === "cleanup-pending") {
+      state.store = result.store || emptyStore();
+    } else state.store = emptyStore();
+    return result;
+  }
+
+  function commitStore(nextStore) {
+    var result = saveStore(nextStore);
+    if (!result.ok) {
+      if (result.code === "recovery-active") {
+        showSaveBanner(t("save.blocked"));
+        openRecoveryModal();
+        return false;
+      }
+      var again = loadStore();
+      applyLoadResult(again);
+      showSaveBanner(t("save.failed"));
+      render();
+      return false;
+    }
+    state.store = nextStore;
+    if (result.recoveryCleanupPending) showSaveBanner(t("clear.incomplete"));
+    else hideSaveBanner();
+    return true;
+  }
+
+  function downloadText(filename, text) {
+    var blob = new Blob([text], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "japan-tax-free-backup.json";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     setTimeout(function () {
@@ -1178,8 +1705,153 @@
     }, 500);
   }
 
+  function exportJson() {
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
+    downloadText("japan-tax-free-backup.json", JSON.stringify(exportPayload(state.store), null, 2));
+  }
+
+  function setRecoveryError(message) {
+    if (!el.recoveryError) return;
+    el.recoveryError.hidden = !message;
+    el.recoveryError.textContent = message || "";
+  }
+
+  function recoveryCounts() {
+    return {
+      invalid: String(recoveryState.invalidCount),
+      valid: String(recoveryState.validCount),
+      total: String(recoveryState.totalCount)
+    };
+  }
+
+  function renderRecovery() {
+    if (!el.recoveryBanner) return;
+    if (!recoveryState.active) {
+      el.recoveryBanner.hidden = true;
+      return;
+    }
+    el.recoveryBanner.hidden = false;
+    var key = "recovery.bannerCorrupt";
+    if (recoveryState.kind === "partial") key = "recovery.bannerPartial";
+    else if (recoveryState.kind === "storage") key = "recovery.bannerStorage";
+    if (el.recoveryBannerText) el.recoveryBannerText.textContent = t(key, recoveryCounts());
+    if (el.emptyState) el.emptyState.hidden = true;
+    if (el.recoveryModal && !el.recoveryModal.hidden) fillRecoveryModal();
+  }
+
+  function renderCleanup() {
+    if (!el.cleanupBanner) return;
+    var show = !!recoveryCleanupPending && !recoveryState.active;
+    el.cleanupBanner.hidden = !show;
+    if (show && el.cleanupBannerText) el.cleanupBannerText.textContent = t("cleanup.banner");
+  }
+
+  function fillRecoveryModal() {
+    if (!el.recoveryDetail) return;
+    var key = "recovery.corrupt";
+    if (recoveryState.kind === "partial") key = "recovery.partial";
+    else if (recoveryState.kind === "storage") key = "recovery.storage";
+    var detail = t(key, recoveryCounts());
+    if (recoveryState.kind !== "storage" && recoveryState.raw && !recoveryState.corruptStashed) {
+      detail += " " + t("recovery.stashFailed");
+    }
+    var snap = peekLastGood();
+    if (!snap.ok && snap.code === "cleanup-pending") detail += " " + t("cleanup.blockedRestore");
+    else if (!snap.ok) detail += " " + t("recovery.noLastGood");
+    el.recoveryDetail.textContent = detail;
+    if (el.btnRecoveryRestore) el.btnRecoveryRestore.disabled = !snap.ok;
+    if (el.btnRecoveryKeep) {
+      el.btnRecoveryKeep.hidden = !(recoveryState.kind === "partial" && recoveryState.validCount > 0);
+    }
+    if (el.btnRecoveryDownload) el.btnRecoveryDownload.hidden = !recoveryState.raw;
+  }
+
+  function openRecoveryModal() {
+    if (!el.recoveryModal) return;
+    if (el.recoveryAck) el.recoveryAck.checked = false;
+    setRecoveryError("");
+    fillRecoveryModal();
+    el.recoveryModal.hidden = false;
+  }
+
+  function closeRecoveryModal() {
+    if (el.recoveryModal) el.recoveryModal.hidden = true;
+    setRecoveryError("");
+  }
+
+  function finishRecovery(result, successMessage) {
+    if (!result || !result.ok) {
+      if (result && result.code === "ack-required") setRecoveryError(t("recovery.needAck"));
+      else if (result && result.primaryCleared === false) setRecoveryError(t("recovery.actionFailed"));
+      else if (result && result.complete === false) {
+        state.store = (result && result.store) || emptyStore();
+        closeRecoveryModal();
+        showSaveBanner(t("recovery.discardedIncomplete"));
+        render();
+      } else setRecoveryError(t("recovery.actionFailed"));
+      return;
+    }
+    state.store = result.store || emptyStore();
+    closeRecoveryModal();
+    if (successMessage) showSaveBanner(successMessage);
+    else hideSaveBanner();
+    render();
+  }
+
+  function onRecoveryDownload() {
+    if (!recoveryState.raw) {
+      setRecoveryError(t("recovery.downloadEmpty"));
+      return;
+    }
+    downloadText("japan-tax-free-unreadable.json", recoveryState.raw);
+  }
+
+  function onRecoveryRestore() {
+    var result = restoreLastGood();
+    finishRecovery(result, "");
+  }
+
+  function onRecoveryRetry() {
+    var result = loadStore();
+    applyLoadResult(result);
+    if (!recoveryState.active) {
+      closeRecoveryModal();
+      hideSaveBanner();
+    } else {
+      fillRecoveryModal();
+    }
+    render();
+  }
+
+  function onRecoveryKeep() {
+    var result = acceptReadableRecords(!!(el.recoveryAck && el.recoveryAck.checked));
+    finishRecovery(result, result && result.ok ? t("recovery.kept", { valid: String(result.kept), invalid: String(result.dropped) }) : "");
+  }
+
+  function onRecoveryDiscard() {
+    var result = discardRecovery(!!(el.recoveryAck && el.recoveryAck.checked));
+    finishRecovery(result, "");
+  }
+
   function openImportPicker() {
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
     el.importFile.click();
+  }
+
+  function showImportChoose() {
+    if (el.importChoose) el.importChoose.hidden = false;
+    if (el.importConfirm) el.importConfirm.hidden = true;
+  }
+
+  function showImportConfirm() {
+    if (el.importChoose) el.importChoose.hidden = true;
+    if (el.importConfirm) el.importConfirm.hidden = false;
   }
 
   function onImportFile(ev) {
@@ -1189,7 +1861,7 @@
     reader.onload = function () {
       var result = parseImport(String(reader.result || ""));
       if (!result.ok) {
-        global.alert(result.error || t("import.bad"));
+        global.alert(t(result.error || "import.bad"));
         el.importFile.value = "";
         return;
       }
@@ -1198,6 +1870,7 @@
         count: String(result.purchases.length),
         skipped: result.skipped ? t("import.skipped", { n: String(result.skipped) }) : ""
       });
+      showImportChoose();
       el.importModal.hidden = false;
     };
     reader.readAsText(file);
@@ -1206,48 +1879,109 @@
   function closeImportModal() {
     el.importModal.hidden = true;
     state.pendingImport = null;
-    el.importFile.value = "";
+    if (el.importFile) el.importFile.value = "";
+    showImportChoose();
   }
 
   function applyImport(mode) {
-    var incoming = state.pendingImport && state.pendingImport.purchases;
+    var pending = state.pendingImport;
+    var incoming = pending && pending.purchases;
     if (!incoming) return;
+    if (recoveryState.active) {
+      global.alert(t("save.blocked"));
+      openRecoveryModal();
+      return;
+    }
+    var extras = pending.extras || {};
+    var next = cloneStore(state.store);
     if (mode === "replace") {
-      var ok = global.confirm(t("import.replaceConfirm", { count: String(incoming.length) }));
-      if (!ok) return;
-      state.store.purchases = incoming.slice();
-      var extras = state.pendingImport.extras || {};
-      if (extras.departureDate) state.store.departureDate = extras.departureDate;
-      if (extras.airport) state.store.airport = extras.airport;
-      if (extras.checks) state.store.checks = extras.checks;
-      if (extras.groupBy) state.store.groupBy = extras.groupBy;
+      next.purchases = incoming.slice();
+      if (extras.departureDate) next.departureDate = extras.departureDate;
+      if (extras.airport) next.airport = extras.airport;
+      if (extras.checks) next.checks = extras.checks;
+      if (extras.groupBy) next.groupBy = extras.groupBy;
     } else {
       var existingIds = {};
-      var merged = state.store.purchases.slice();
+      var merged = next.purchases.slice();
       var i;
       for (i = 0; i < merged.length; i++) existingIds[merged[i].id] = true;
       for (i = 0; i < incoming.length; i++) {
-        var p = Object.assign({}, incoming[i]);
-        if (existingIds[p.id]) p.id = newId();
-        existingIds[p.id] = true;
-        merged.push(p);
+        var row = Object.assign({}, incoming[i]);
+        if (existingIds[row.id]) row.id = newId();
+        existingIds[row.id] = true;
+        merged.push(row);
       }
-      state.store.purchases = merged;
+      next.purchases = merged;
     }
-    saveStore(state.store);
+    if (!commitStore(next)) {
+      global.alert(t("import.notApplied"));
+      return;
+    }
+    var lang = languageFromImport(mode, extras);
     closeImportModal();
+    if (lang) applyLanguage(lang);
+    else render();
+  }
+
+  function openClearModal() {
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
+    if (!state.store.purchases.length && !hasRecoveryResidue()) {
+      global.alert(t("clear.empty"));
+      return;
+    }
+    if (el.clearAck) el.clearAck.checked = false;
+    if (el.btnClearConfirm) el.btnClearConfirm.disabled = true;
+    if (el.clearResult) {
+      el.clearResult.hidden = true;
+      el.clearResult.textContent = "";
+    }
+    if (el.clearModal) el.clearModal.hidden = false;
+  }
+
+  function closeClearModal() {
+    if (el.clearModal) el.clearModal.hidden = true;
+  }
+
+  function onCleanupRetry() {
+    var result = retryDeletionCleanup();
+    var loaded = loadStore();
+    applyLoadResult(loaded);
+    if (!result.complete) showSaveBanner(t("clear.incomplete"));
+    else hideSaveBanner();
     render();
   }
 
-  function clearAll() {
-    if (!state.store.purchases.length) {
-      global.alert(t("import.clearEmpty"));
+  function confirmClear() {
+    if (!el.clearAck || !el.clearAck.checked) {
+      if (el.clearResult) {
+        el.clearResult.hidden = false;
+        el.clearResult.textContent = t("clear.needAck");
+      }
       return;
     }
-    var ok = global.confirm(t("import.clearConfirm"));
-    if (!ok) return;
-    state.store = emptyStore();
-    saveStore(state.store);
+    var result = clearStoredData();
+    if (!result.primaryCleared) {
+      if (el.clearResult) {
+        el.clearResult.hidden = false;
+        el.clearResult.textContent = t("clear.failed");
+      }
+      return;
+    }
+    state.store = result.store || emptyStore();
+    if (!result.complete) {
+      if (el.clearResult) {
+        el.clearResult.hidden = false;
+        el.clearResult.textContent = t("clear.incomplete");
+      }
+      showSaveBanner(t("clear.incomplete"));
+      render();
+      return;
+    }
+    hideSaveBanner();
+    closeClearModal();
     render();
   }
 
@@ -1271,6 +2005,12 @@
         ev.preventDefault();
       } else if (el.importModal && !el.importModal.hidden) {
         closeImportModal();
+        ev.preventDefault();
+      } else if (el.clearModal && !el.clearModal.hidden) {
+        closeClearModal();
+        ev.preventDefault();
+      } else if (el.recoveryModal && !el.recoveryModal.hidden) {
+        closeRecoveryModal();
         ev.preventDefault();
       }
     }
@@ -1362,9 +2102,15 @@
   }
 
   function saveChecklistMeta() {
-    if (el.fieldDeparture) state.store.departureDate = el.fieldDeparture.value || "";
-    if (el.fieldAirport) state.store.airport = el.fieldAirport.value || "";
-    saveStore(state.store);
+    if (recoveryState.active) {
+      openRecoveryModal();
+      render();
+      return;
+    }
+    var next = cloneStore(state.store);
+    if (el.fieldDeparture) next.departureDate = el.fieldDeparture.value || "";
+    if (el.fieldAirport) next.airport = el.fieldAirport.value || "";
+    if (!commitStore(next)) return;
     renderChecklist();
     render();
   }
@@ -1537,6 +2283,7 @@
       if (el.fieldAirport) el.fieldAirport.value = state.store.airport || "";
     }
     render();
+    if (recoveryState.active && el.recoveryModal && !el.recoveryModal.hidden) fillRecoveryModal();
     if (el.sheetRoot && !el.sheetRoot.hidden) {
       updateOperatorInfo();
       updateCustomsPreview();
@@ -1555,7 +2302,7 @@
       for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === current;
     }
     fillSelects();
-    state.store = loadStore();
+    applyLoadResult(loadStore());
 
     el.btnAdd.addEventListener("click", function () { openSheet(null); });
     el.btnCancel.addEventListener("click", closeSheet);
@@ -1599,10 +2346,33 @@
     el.btnExport.addEventListener("click", exportJson);
     el.btnImport.addEventListener("click", openImportPicker);
     el.importFile.addEventListener("change", onImportFile);
-    el.btnClear.addEventListener("click", clearAll);
+    el.btnClear.addEventListener("click", openClearModal);
     el.btnImportCancel.addEventListener("click", closeImportModal);
     el.btnImportMerge.addEventListener("click", function () { applyImport("merge"); });
-    el.btnImportReplace.addEventListener("click", function () { applyImport("replace"); });
+    el.btnImportReplace.addEventListener("click", showImportConfirm);
+    if (el.btnImportBack) el.btnImportBack.addEventListener("click", showImportChoose);
+    if (el.btnImportExport) el.btnImportExport.addEventListener("click", exportJson);
+    if (el.btnImportReplaceConfirm) el.btnImportReplaceConfirm.addEventListener("click", function () { applyImport("replace"); });
+    if (el.btnRecoveryOpen) el.btnRecoveryOpen.addEventListener("click", openRecoveryModal);
+    if (el.btnCleanupRetry) el.btnCleanupRetry.addEventListener("click", onCleanupRetry);
+    if (el.btnRecoveryClose) el.btnRecoveryClose.addEventListener("click", closeRecoveryModal);
+    if (el.btnRecoveryDownload) el.btnRecoveryDownload.addEventListener("click", onRecoveryDownload);
+    if (el.btnRecoveryRestore) el.btnRecoveryRestore.addEventListener("click", onRecoveryRestore);
+    if (el.btnRecoveryRetry) el.btnRecoveryRetry.addEventListener("click", onRecoveryRetry);
+    if (el.btnRecoveryKeep) el.btnRecoveryKeep.addEventListener("click", onRecoveryKeep);
+    if (el.btnRecoveryDiscard) el.btnRecoveryDiscard.addEventListener("click", onRecoveryDiscard);
+    if (el.btnClearCancel) el.btnClearCancel.addEventListener("click", closeClearModal);
+    if (el.btnClearExport) el.btnClearExport.addEventListener("click", exportJson);
+    if (el.btnClearConfirm) el.btnClearConfirm.addEventListener("click", confirmClear);
+    if (el.clearAck) {
+      el.clearAck.addEventListener("change", function () {
+        if (el.btnClearConfirm) el.btnClearConfirm.disabled = !el.clearAck.checked;
+      });
+    }
+    var recoveryBackdrop = $("recovery-backdrop");
+    var clearBackdrop = $("clear-backdrop");
+    if (recoveryBackdrop) recoveryBackdrop.addEventListener("click", closeRecoveryModal);
+    if (clearBackdrop) clearBackdrop.addEventListener("click", closeClearModal);
     document.addEventListener("keydown", onKeydown);
 
     if (el.btnScan) el.btnScan.addEventListener("click", openScan);
@@ -1624,10 +2394,16 @@
       el.checklistList.addEventListener("change", function (ev) {
         var box = ev.target.closest("input[data-check-id]");
         if (!box) return;
-        if (!state.store.checks) state.store.checks = {};
-        if (box.checked) state.store.checks[box.getAttribute("data-check-id")] = true;
-        else delete state.store.checks[box.getAttribute("data-check-id")];
-        saveStore(state.store);
+        if (recoveryState.active) {
+          openRecoveryModal();
+          render();
+          return;
+        }
+        var next = cloneStore(state.store);
+        if (!next.checks) next.checks = {};
+        if (box.checked) next.checks[box.getAttribute("data-check-id")] = true;
+        else delete next.checks[box.getAttribute("data-check-id")];
+        if (!commitStore(next)) return;
         renderChecklist();
       });
     }
@@ -1635,8 +2411,14 @@
       el.groupBy.addEventListener("change", function (ev) {
         var input = ev.target.closest("input[name='group-by']");
         if (!input) return;
-        state.store.groupBy = input.value;
-        saveStore(state.store);
+        if (recoveryState.active) {
+          openRecoveryModal();
+          render();
+          return;
+        }
+        var next = cloneStore(state.store);
+        next.groupBy = input.value;
+        if (!commitStore(next)) return;
         render();
       });
     }

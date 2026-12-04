@@ -5,7 +5,7 @@
 **狀態：** DISCOVERY-001 基線摘要（2026-12-03）。之後嘅策略同決策以英文文件為準。  
 **範圍：** 呢份摘要本身係基線快照。App 功能無改過。
 
-**後續狀態（同一日，香港時間）：** 創辦人已按 GOV-001 批准經營原則 DEC-004 至 DEC-010。JTF-5（iPhone 18 Pro 主畫面獨立模式安全區）已於 2026-12-03 **通過並關閉**，頂部無被遮住，唔使再改安全區。Sprint 1 Batch A（JTF-10、JTF-11）只有計劃，**未批准實作或上線**。詳見 [`DECISION_LOG.md`](./DECISION_LOG.md)、[`BACKLOG.md`](./BACKLOG.md)、[`BATCH-A-IMPLEMENTATION-PLAN.md`](./BATCH-A-IMPLEMENTATION-PLAN.md)。
+**後續狀態（同一日，香港時間）：** 創辦人已按 GOV-001 批准經營原則 DEC-004 至 DEC-010。同日創辦人再批准 DEC-010 嘅最低免費功能清單（確實項目見英文決策紀錄）。產品經理已正式釐清 DEC-008：禁止中介退稅嘅限制適用於商業產品及其相關服務；獨立嘅個人助理可以喺符合營運商條款、取得適當權限、提交前得到明確同意，以及妥善處理個人資料嘅前提下，協助創辦人登記；該助理唔可以變成間接嘅商業退稅中介服務。產品本身仍然唔可以提供應用內登記、登入退稅公司平台或中介退稅。JTF-5（iPhone 18 Pro 主畫面獨立模式安全區）已於 2026-12-03 **通過並關閉**，頂部無被遮住，唔使再改安全區。產品經理已原則上接受 Sprint 1 Batch A（JTF-10、JTF-11）嘅目標同建議範圍，現有計劃仍待產品經理最後審閱同創辦人批准實作，**未批准改 App 或上線**。詳見 [`DECISION_LOG.md`](./DECISION_LOG.md)、[`BACKLOG.md`](./BACKLOG.md)、[`BATCH-A-IMPLEMENTATION-PLAN.md`](./BATCH-A-IMPLEMENTATION-PLAN.md)。
 
 ---
 

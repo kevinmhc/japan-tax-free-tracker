@@ -2,7 +2,7 @@
 
 **Document:** BACKLOG.md  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** Product identifiers **JTF-5 through JTF-28** are taken from PM Directive V1.0. Items are **Proposed / Awaiting scoping** unless noted. Updated for GOV-001 and Founder Acceptance of JTF-5. Documentation only; implementation is not authorised.
+**Status:** Product identifiers **JTF-5 through JTF-28** are taken from PM Directive V1.0. Items are **Proposed / Awaiting scoping** unless noted. Updated for GOV-001, Founder Acceptance of JTF-5, Founder approval of the DEC-010 minimum free-feature list, and the Product Manager’s formal clarification of DEC-008. Documentation only; implementation is not authorised.
 
 **Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Decision log](./DECISION_LOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
 
@@ -13,7 +13,7 @@ Ticket status in this file:
 | Status | Meaning |
 |---|---|
 | Passed / Closed | Accepted; no further implementation required for this ticket. |
-| Planned — Batch A, awaiting implementation approval | Written implementation plan exists; coding and deploy are not authorised. |
+| Planned — Batch A, scope accepted in principle, awaiting final review and Founder implementation approval | Written implementation plan exists; the Product Manager accepted objectives and proposed scope in principle on 2026-12-03; coding and deploy are not authorised. |
 | Proposed / awaiting scoping | On the PM roadmap; not scoped; not approved for implementation. |
 | Provisional theme | Phase-level idea; not yet ticketed. |
 
@@ -21,7 +21,9 @@ Ticket status in this file:
 
 ## Sprint 1 — Trust & Reliability
 
-Immediate priority. Assessment: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md). Batch A plan: [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md). GOV-001 approved DEC-004–DEC-010 and JTF-5 is closed; **implementation must still not start** until a final Sprint 1 implementation approval.
+Immediate priority. Assessment: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TECHNICAL-ASSESSMENT.md). Batch A plan: [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md). GOV-001 approved DEC-004–DEC-010 and JTF-5 is closed. The DEC-010 minimum free-feature list is Founder-approved (2026-12-03); this does not pull JTF-19 or other unstarted work into Sprint 1. **Implementation must still not start** until a final Sprint 1 implementation approval.
+
+**Batch A (JTF-10, JTF-11) status (2026-12-03):** the Product Manager accepted the objectives and proposed scope in principle, with these requirements: no silent data loss or destructive recovery; preserve existing records and legacy backup compatibility; failed imports must not overwrite existing records; recovery must remain local-first; establish repeatable regression tests; include the verified iPhone standalone safe-area scenario; use synthetic test data; rollback must preserve user data compatibility, not merely application code; no unnecessary architectural refactoring. The existing Batch A plan remains under final Product Manager review and still awaits Founder implementation approval. No application changes or production deployment are authorised.
 
 | ID | Item | Status | Summary |
 |---|---|---|---|
@@ -30,8 +32,8 @@ Immediate priority. Assessment: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TE
 | JTF-7 | Transaction status consistency | Proposed / awaiting scoping | Resolve divergence between the `registered` flag and the `status` field, including checklist and deadline behaviour, with a backup-compatible migration rule. |
 | JTF-8 | Estimate transparency | Proposed / awaiting scoping | Make 估計 / Estimate caveats clearer (what is and is not modelled) without presenting estimates as guarantees. |
 | JTF-9 | Operator data governance | Proposed / awaiting scoping | Dated, sourced operator and fee data; refresh process; no invented or third-party-as-confirmed figures. |
-| JTF-10 | Data loss protection | Planned — Batch A, awaiting implementation approval | Reduce silent on-device loss (corrupt storage, failed saves, incomplete export) while remaining local-first and backup-compatible (DEC-004, DEC-006, DEC-007). Plan only; see Batch A. |
-| JTF-11 | Testing and release workflow | Planned — Batch A, awaiting implementation approval | Put tests and a release checklist on a repeatable footing; document the real deploy constraint honestly. Regression must include the JTF-5 iPhone 18 Pro Home Screen standalone safe-area scenario. Plan only; see Batch A. |
+| JTF-10 | Data loss protection | Planned — Batch A, scope accepted in principle, awaiting final review and Founder implementation approval | Reduce silent on-device loss (corrupt storage, failed saves, incomplete export) while remaining local-first and backup-compatible (DEC-004, DEC-006, DEC-007). On 2026-12-03 the Product Manager accepted the objectives and proposed scope in principle. Plan only; see Batch A. Once implemented, local data recovery is part of the DEC-010 minimum free-feature guarantee. |
+| JTF-11 | Testing and release workflow | Planned — Batch A, scope accepted in principle, awaiting final review and Founder implementation approval | Put tests and a release checklist on a repeatable footing; document the real deploy constraint honestly. Regression must include the JTF-5 iPhone 18 Pro Home Screen standalone safe-area scenario. On 2026-12-03 the Product Manager accepted the objectives and proposed scope in principle. Plan only; see Batch A. |
 
 ---
 
@@ -57,7 +59,7 @@ Immediate priority. Assessment: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TE
 | ID | Item | Status | Summary |
 |---|---|---|---|
 | JTF-18 | True Price Calculator | Proposed / awaiting scoping | Help compare true cost after estimated refunds; depends on honest estimates (JTF-6, JTF-8). |
-| JTF-19 | Refund reconciliation | Proposed / awaiting scoping | Compare estimated and actual amounts received. The current app has no actual-net field; this is the intended home for that work, not an unscoped expansion of JTF-6. |
+| JTF-19 | Refund reconciliation | Proposed / awaiting scoping | Compare estimated and actual amounts received. The current app has no actual-net field; this is the intended home for that work, not an unscoped expansion of JTF-6. Once implemented, manual actual refund recording is part of the Founder-approved DEC-010 minimum free-feature guarantee; this approval does not move the ticket into Sprint 1. |
 | JTF-20 | Smart risk detection | Proposed / awaiting scoping | Surface deadline, cash-network, registration or eligibility risks. Must not invent operator facts. |
 | JTF-21 | Airport departure mode enhancement | Proposed / awaiting scoping | Deepen the existing 離境清單. Japan airports only for the initial release. |
 | JTF-22 | Shopping budget and analytics | Proposed / awaiting scoping | On-device totals and budgets. Distinct from JTF-27 (telemetry). |
@@ -86,7 +88,7 @@ Immediate priority. Assessment: [SPRINT-1-TECHNICAL-ASSESSMENT.md](./SPRINT-1-TE
 | Theme | Status | Summary |
 |---|---|---|
 | AI receipt scanning | Provisional theme | On-device QR decoding already exists. Cloud AI would be a new privacy and architecture decision. |
-| Premium features | Provisional theme | Subject to approved DEC-009 and DEC-010; essential capabilities must stay free. The exact essential-free list is still Proposed (Decision Log). Premium allocation and pricing are not decided. |
+| Premium features | Provisional theme | Subject to approved DEC-009 and DEC-010; essential capabilities must stay free. The minimum free-feature guarantee is Founder-approved (2026-12-03; Decision Log). Moving any guaranteed feature behind a paywall requires explicit Founder approval. Premium allocation and pricing are not decided. |
 | Payment infrastructure | Provisional theme | Not supportable on the current static GitHub Pages architecture. |
 | Commercial hosting | Provisional theme | Public GitHub Pages is not a commercial SLA (DISCOVERY-001 §9). |
 

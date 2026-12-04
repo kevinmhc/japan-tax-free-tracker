@@ -4,14 +4,14 @@
 **Task:** DISCOVERY-001 follow-on — Sprint 1 (Trust & Reliability) assessment, incorporating PM Directive V1.0 and V1.1  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
 **Role:** Software Engineer / Technical Lead  
-**Status:** Feasibility baseline, with a 3 December 2026 addendum for **GOV-001** and **Founder Acceptance of JTF-5**. The body of §§1–4 is not a new audit. Documentation only. No application functionality was changed. No `?v=` bump, commit, or deploy. Batch A planning is in [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md). Sprint 1 implementation still awaits a final implementation approval.
+**Status:** Feasibility baseline, with a 3 December 2026 addendum for **GOV-001**, **Founder Acceptance of JTF-5**, **Founder approval of the DEC-010 minimum free-feature list**, and the **Product Manager’s formal clarification of DEC-008**. The body of §§1–4 is not a new audit. Documentation only. No application functionality was changed. No `?v=` bump, commit, or deploy. Batch A planning is in [BATCH-A-IMPLEMENTATION-PLAN.md](./BATCH-A-IMPLEMENTATION-PLAN.md). Sprint 1 implementation still awaits a final implementation approval.
 
 **Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Decision log](./DECISION_LOG.md) · [Backlog](./BACKLOG.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 product baseline](./DISCOVERY-001-product-baseline.md) · [Executive summary](./EXECUTIVE-SUMMARY.zh-Hant.md) · [Operators and sources](./operators-and-sources.md)
 
 Code inspected for this assessment (working copy, consistent with the DISCOVERY-001 baseline at `?v=6`): `app.js`, `operators-data.js`, `i18n.js`, `index.html`, `styles.css`, `manifest.webmanifest`, and the local test harness `/workspace/japan-tax-free/test-tracker.mjs` (not in the public repository today).
 ---
 
-## Status update — 3 December 2026 (GOV-001 and JTF-5)
+## Status update — 3 December 2026 (GOV-001, JTF-5, DEC-010 list, DEC-008 clarification)
 
 This addendum updates status only. It does not repeat the discovery audit or replace the ticket assessments in §3.
 
@@ -19,7 +19,13 @@ This addendum updates status only. It does not repeat the discovery audit or rep
 
 **JTF-5:** **Passed / Closed.** On 2026-12-03 the Founder verified the live `?v=6` safe-area fix on an **iPhone 18 Pro** in **Home Screen standalone** mode. No top-area obstruction or display issue was observed. No further safe-area implementation is required. The same device/mode scenario must be included in JTF-11 regression testing.
 
-**Still not decided:** premium feature allocation, pricing, destination expansion sequence, backend architecture, and the exact essential-free feature list (a Proposed list sits under DEC-010 in the Decision Log).
+**DEC-010 list (2026-12-03):** the Founder approved the exact minimum free-feature guarantee recorded in [DECISION_LOG.md](./DECISION_LOG.md). The principle was already Approved under GOV-001; the exact list is now also Founder-approved. This does not accelerate unstarted work into Sprint 1 and does not authorise application changes.
+
+**DEC-008 (2026-12-03):** the Product Manager formally clarified that the restriction applies to the commercial product and its associated services. A separate personal assistant may assist the Founder with registration, subject to operator terms, appropriate permissions, explicit approval before submission, and secure handling of personal information. The personal assistant must not become an indirect commercial refund-intermediation service. DEC-008 is not weakened for the product.
+
+**Batch A (2026-12-03):** the Product Manager accepted the objectives and proposed scope of JTF-10 and JTF-11 in principle (requirements recorded in the Decision Log). The existing plan remains under final Product Manager review and still awaits Founder implementation approval.
+
+**Still not decided:** premium feature allocation, pricing, destination expansion sequence, and backend architecture.
 
 **Still not authorised:** application implementation and production deployment, including Batch A (JTF-10, JTF-11).
 
@@ -33,9 +39,9 @@ Any later Sprint 1 implementation, once approved, must also satisfy:
 | DEC-005 Web App First | No native wrapper or store submission in Sprint 1. Delivery remains the installable static web app. |
 | DEC-006 Backup compatibility | Do not rename `japan-tax-free-purchases-v1`. v1 and v2 backups, including files without new optional fields, must still import. New keys and export fields are additive. |
 | DEC-007 No passport / card / bank credentials | No such fields in the UI, `localStorage`, export, recovery payload, or fixtures. Existing privacy assertions stay green. |
-| DEC-008 No refund intermediation or in-product operator registration | No in-app operator login or registration flow. DEC-008 applies to this product; it does not, without a further PM decision, ban the separate assistant bot. |
+| DEC-008 No refund intermediation or in-product operator registration | No in-app operator login or registration flow, and no refund intermediation in this product. A separate personal assistant may help the Founder with registration under the Product Manager’s 2026-12-03 clarification (see the Decision Log) and must not become an indirect commercial refund-intermediation service. |
 | DEC-009 Beta before monetisation infrastructure | No payment, paywall, or monetisation infrastructure in Sprint 1. |
-| DEC-010 Essential features remain free | Do not introduce a paywall. Operator comparison, estimate caveats, deadline/customs warnings, and export/import stay available (proposed essential-free list; exact list not yet frozen). |
+| DEC-010 Essential features remain free | Do not introduce a paywall. The Founder-approved minimum free-feature guarantee (2026-12-03; see the Decision Log) must remain accessible without payment once implemented. Moving any guaranteed feature behind a paywall requires explicit Founder approval. |
 
 ---
 
@@ -241,8 +247,8 @@ These should be resolved in PM / Founder review, not during unapproved implement
 1. **Vision vs shipped product.** DEC-003 / DEC-011 position a global (initially Japan) companion. DISCOVERY-001 describes a personal, yen-only, Japan-only log. The gap is strategy, not a missing Sprint 1 feature.
 2. **Liability for estimates and stale fees.** Still unresolved (DISCOVERY-001 §9). JTF-8 improves copy; JTF-9 improves process; neither replaces JTF-25 (terms) nor a research owner.
 3. **Local-first vs later commercial machinery.** **DEC-004** (local-first beta, approved) is consistent with the code. Phase 2 payments and commercial hosting, Phase 3 sync and group travel, and Sprint 4 JTF-27 analytics imply network I/O and likely a backend. Those are different architectures. Do not implement them inside the current static page as an afterthought.
-4. **Freemium (DEC-002) vs “everything is already free”.** Fine for a beta: **DEC-009** is approved. **DEC-010** is approved as a principle and still needs a confirmed definition of “essential” before a paywall. Engineering’s proposed essential-free list (operator comparison, estimate caveats, deadline/customs warnings, export/import) is in the Decision Log and is not yet frozen. Putting numeric estimates behind a paywall would worsen liability and fight the “Reduce Uncertainty” pillar.
-5. **Tracker must not register or store secrets.** **DEC-007** / **DEC-008** (approved) match the baseline. No Sprint 1 ticket should add operator login, passport capture, or card/CVV fields. DEC-008 applies to this product; see the Decision Log for the assistant-bot scope flag. AI receipt scanning in Phase 2 must be re-reviewed if it would upload images.
+4. **Freemium (DEC-002) vs “everything is already free”.** Fine for a beta: **DEC-009** is approved. **DEC-010** is approved as a principle, and the exact minimum free-feature guarantee is Founder-approved (2026-12-03; see the Decision Log). Moving any guaranteed feature behind a paywall requires explicit Founder approval. Putting numeric estimates behind a paywall would worsen liability and fight the “Reduce Uncertainty” pillar.
+5. **Tracker must not register or store secrets.** **DEC-007** / **DEC-008** (approved) match the baseline. No Sprint 1 ticket should add operator login, passport capture, or card/CVV fields. DEC-008 applies to the commercial product and its associated services; the Product Manager’s 2026-12-03 clarification of the separate personal assistant is in the Decision Log. AI receipt scanning in Phase 2 must be re-reviewed if it would upload images.
 6. **App Store Guideline 4.2.** Native wrapping of this site remains risky. **DEC-005** (Web App First, approved) aligns with prior engineering advice. Native distribution remains unapproved.
 7. **No service worker today.** Deliberate, after stale CSS/JS broke the Operators tab. Offline/PWA is JTF-17 (Sprint 2), not Sprint 1. A service worker will need a cache-bust story better than the last incident.
 8. **No CI; cannot push; manual uploads.** JTF-11 must stay honest. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2.
@@ -261,8 +267,9 @@ These should be resolved in PM / Founder review, not during unapproved implement
 ## 5. What must be true before implementation
 
 1. ~~Founder / PM review of DEC-004–DEC-010 (including the proposed numbering).~~ **Done (GOV-001, 2026-12-03).** Numbering DEC-004–DEC-010 is confirmed. Wording refinements are in the Decision Log.
-2. An explicit go-ahead to start Sprint 1 **implementation**. GOV-001 and JTF-5 acceptance are **not** that go-ahead.
-3. Scope decisions at least for: JTF-6 (audit vs aliases vs any schema); JTF-7 (source-of-truth and repair rule); JTF-8 vs JTF-25 boundary; JTF-9 stale-banner threshold and research owner; JTF-10 recovery UX (recommended defaults are in the Batch A plan); JTF-11 whether Actions may be enabled and whether tests enter the public repo. Recommended essential-free list confirmation can wait until paywall design, but should not be forgotten (DEC-010).
-4. ~~JTF-5 device confirmation.~~ **Done (Passed / Closed, 2026-12-03, iPhone 18 Pro Home Screen standalone).** No further safe-area implementation. Keep the scenario in JTF-11 regression.
+2. An explicit go-ahead to start Sprint 1 **implementation**. GOV-001, JTF-5 acceptance, the DEC-010 list approval, the DEC-008 clarification, and in-principle acceptance of Batch A scope are **not** that go-ahead.
+3. Scope decisions at least for: JTF-6 (audit vs aliases vs any schema); JTF-7 (source-of-truth and repair rule); JTF-8 vs JTF-25 boundary; JTF-9 stale-banner threshold and research owner; JTF-10 recovery UX (recommended defaults are in the Batch A plan); JTF-11 whether Actions may be enabled and whether tests enter the public repo.
+4. ~~Recommended essential-free list confirmation (DEC-010).~~ **Done (Founder approval of the exact minimum free-feature list, 2026-12-03).** This does not accelerate JTF-19 or other unstarted work into Sprint 1.
+5. ~~JTF-5 device confirmation.~~ **Done (Passed / Closed, 2026-12-03, iPhone 18 Pro Home Screen standalone).** No further safe-area implementation. Keep the scenario in JTF-11 regression.
 
 Engineering will challenge, not implement, any instruction that would invent a fee, guess a shop’s operator, store secrets in the tracker, skip approval for an operator submission, ship a thin native wrapper solely for store presence, or treat estimates as guaranteed payouts.
