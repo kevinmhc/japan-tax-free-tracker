@@ -51,14 +51,24 @@ After any UI, padding, or chrome change, confirm the Home Screen standalone app 
 
 Founder-approved on 2026-12-04. Production is still GitHub Pages from `main` at https://kevinmhc.github.io/japan-tax-free-tracker/ and stays at `?v=6` until a separate release approval. Do not change GitHub Pages settings. Do not deploy this branch there.
 
-Staging is a different origin on **Cloudflare Pages Free** (`*.pages.dev`). Its saved records are not the live site’s records. Founder checks use that HTTPS preview, with synthetic shops only. The LAN `http://` preview may block the iPhone camera; it is for developers, not the Founder acceptance path. URLs are filled in after the Cloudflare project exists. No API tokens belong in this repository.
+Staging is a different origin on **Cloudflare Pages Free**. Its saved records are not the live site’s records. Founder UAT uses that HTTPS origin only, with synthetic shops only. Do not use the live site. The LAN `http://` preview may block the iPhone camera; it is for developers, not the Founder acceptance path. No API tokens belong in this repository.
+
+Live staging (Direct Upload, 2026-12-04). Git is not connected, so there is no automatic branch preview:
+
+- https://japan-tax-free-tracker-staging.pages.dev/
+- https://47a1e3c4.japan-tax-free-tracker-staging.pages.dev/
+- Camera fixture: https://japan-tax-free-tracker-staging.pages.dev/jtr-qr.png
+
+Project `japan-tax-free-tracker-staging` (`13f45b1e-a5d5-43cb-be72-2a1563f693cd`). Deployment `47a1e3c4-cca7-42fa-84a9-c22bd4375c97` is “production” of that Pages project only, built from commit `ab5c31855071a628d9b54db4db5b330e3000302d`. Git-connected create failed (HTTP 401, code 8000011). Functions are off. Do not auto-deploy `main` with the build command below until Git is connected carefully: `main` does not currently contain `staging/build.mjs`.
+
+**PROCESS-001 / RELEASE-001.** Founder production release approval remains mandatory. PROCESS-001 does not authorise Batch B and does not change these release conditions. RELEASE-001 is the Batch A v7 release-control track: production release stays HOLD until that separate approval. The current step is Founder UAT on the staging URL above.
 
 **Build (Cloudflare only)**
 
 - Root directory: repository root
 - Build command: `node staging/build.mjs`
 - Build output directory: `staging/dist`
-- Preview deployments: on
+- Preview deployments: on, once Git is connected. They are not connected yet (Direct Upload is what is live).
 - Pages Functions: off. Do not add a `functions/` directory.
 - The build copies the static site and injects `staging-uat.js` into **that output folder only**. It refuses to write over the repository root.
 

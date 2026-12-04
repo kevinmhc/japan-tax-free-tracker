@@ -1,34 +1,45 @@
 # INFRA-001 staging setup
 
-**Status:** Founder-approved 2026-12-04. Staging only. Production release is not authorised.
+**Status:** Founder-approved 2026-12-04. Staging only. Production release is not authorised (RELEASE-001 is HOLD).
 
 Production stays GitHub Pages from `main`:
 
 https://kevinmhc.github.io/japan-tax-free-tracker/
 
-Do not change that project’s settings. Do not deploy `?v=7` there. Cache-bust on `main` stays `?v=6`.
+Do not change that project’s settings. Do not deploy `?v=7` there. Cache-bust on `main` stays `?v=6`. That site does not load `staging-uat.js`.
 
-Staging is Cloudflare Pages on the Free plan (no extra cost). It is a different website address, so the phone’s saved production records are not used. Use synthetic shops only.
+Staging is Cloudflare Pages on the Free plan (no extra cost, no Functions, no environment variables, no paid add-ons). It is a different website address, so the phone’s saved production records are not used. Use synthetic shops only.
 
-Live URLs (fill in after the Cloudflare account is authorised and the project is created):
+## Live staging (verified 2026-12-04, Asia/Hong_Kong)
 
-- Preview for this branch / pull request: `https://<preview>.<project>.pages.dev`
-- Project URL, if one is assigned: `https://<project>.pages.dev`
+| Fact | Value |
+|---|---|
+| Project name | `japan-tax-free-tracker-staging` |
+| Project id | `13f45b1e-a5d5-43cb-be72-2a1563f693cd` |
+| Source | None. Git is not connected. |
+| How it was published | Direct Upload of `staging/dist` built from commit `ab5c31855071a628d9b54db4db5b330e3000302d` |
+| Deployment id | `47a1e3c4-cca7-42fa-84a9-c22bd4375c97` |
+| Pages environment | “production” of this Pages project only. This is not GitHub Pages production. |
+| Functions | Off (`uses_functions: false`). 15 files. Latest stage: deploy success. |
+| Stable URL | https://japan-tax-free-tracker-staging.pages.dev/ |
+| Immutable URL | https://47a1e3c4.japan-tax-free-tracker-staging.pages.dev/ |
+| Camera fixture | https://japan-tax-free-tracker-staging.pages.dev/jtr-qr.png |
 
-## Create the project (no tokens in the repo)
+Git-connected previews are not available yet. Creating the project with a Git source failed: HTTP 401, code 8000011, an internal issue with this account’s Cloudflare Pages Git installation. The project was created without a Git source. Automatic development-branch previews are therefore not connected. That is not a UAT blocker. Do not put an API token or a password in this repository.
 
-1. The Founder authorises the Cloudflare account separately. Do not put an API token or a password in this repository.
-2. In Cloudflare: **Workers & Pages → Create → Pages → Connect to Git**.
-3. Repository: `kevinmhc/japan-tax-free-tracker`.
-4. Production branch in Cloudflare can stay `main`. That only updates the `pages.dev` site. It does not change GitHub Pages.
-5. Build settings:
-   - Framework preset: None
-   - Build command: `node staging/build.mjs`
-   - Build output directory: `staging/dist`
-   - Root directory: `/`
-6. **Preview deployments: On.** Founder checks use the preview URL for pull request #1, not the live GitHub Pages site.
-7. **Pages Functions: Off.** Do not add a `functions/` directory. No environment variables are required.
-8. After the first preview build, write the `https://….pages.dev` address into the two lines above and into `docs/BATCH-A-FOUNDER-UAT.md`.
+Build settings already stored on the project, for a later Git connection:
+
+- Framework: none
+- Build command: `node staging/build.mjs`
+- Output directory: `staging/dist`
+- Root directory: `/`
+- Functions: off
+
+Do not auto-deploy `main` with that build command until Git is connected carefully. `main` does not currently contain `staging/build.mjs`.
+
+## Later Git connection
+
+When the Git installation works, connect `kevinmhc/japan-tax-free-tracker` and turn preview deployments on. Until then, a new staging upload is a Direct Upload of a freshly built `staging/dist`, not an automatic preview of a branch.
 
 The build injects the staging banner and the three sample buttons into `staging/dist/index.html` only. The repository root `index.html` stays without that script. `staging/` must not be uploaded to GitHub Pages. See `docs/RELEASE.md`.
 
@@ -38,4 +49,4 @@ Local check of the build, without publishing:
 node staging/build.mjs
 ```
 
-Output is `staging/dist/` (gitignored). Open that folder’s `index.html` only to confirm the file exists. The buttons do nothing unless the host name ends with `.pages.dev`.
+Output is `staging/dist/` (gitignored). The buttons do nothing unless the host name ends with `.pages.dev`.

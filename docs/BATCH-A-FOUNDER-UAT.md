@@ -8,9 +8,13 @@
 Do **not** open https://kevinmhc.github.io/japan-tax-free-tracker/.  
 That is the live site. The phone already keeps the real records there.
 
-Founder acceptance uses the Cloudflare Pages preview, a different address ending in `.pages.dev`. Its saved list is not the live site’s list. The address will be filled in here after the project exists:
+Founder acceptance uses the Cloudflare Pages staging site, a different address ending in `.pages.dev`. Its saved list is not the live site’s list.
 
-**Staging URL:** `https://<preview>.<project>.pages.dev`
+**Staging URL:** https://japan-tax-free-tracker-staging.pages.dev/
+
+Same deployment, immutable address: https://47a1e3c4.japan-tax-free-tracker-staging.pages.dev/
+
+Git is not connected to that project, so there is no automatic branch preview. This Direct Upload is the Founder check.
 
 Open that URL in Safari. You should see a dark banner: **STAGING · synthetic data only · not the live site**. If that banner is missing, stop. You are not on the staging site.
 
@@ -44,7 +48,7 @@ A LAN `http://192.168…` preview is for developers. It is not this acceptance p
 
 Still on the `.pages.dev` address.
 
-**Camera.** On a computer, open `https://<preview>.<project>.pages.dev/jtr-qr.png` (the same synthetic code as `tests/fixtures/jtr-qr.png`). Point the iPhone at that screen. In the staging page, tap **+**, then **Scan receipt QR**, then the camera. The code is `https://j-taxrefund.com/refund/abc` and should select **J-TaxRefund**. If the camera is refused, write down the message and stop. Do not switch to the live site.
+**Camera.** On a computer, open https://japan-tax-free-tracker-staging.pages.dev/jtr-qr.png (the same synthetic code as `tests/fixtures/jtr-qr.png`). Point the iPhone at that screen. In the staging page, tap **+**, then **Scan receipt QR**, then the camera. The code is `https://j-taxrefund.com/refund/abc` and should select **J-TaxRefund**. If the camera is refused, write down the message and stop. Do not switch to the live site.
 
 **Home Screen.** In Safari, Share → **Add to Home Screen**, then open that icon. Check portrait and landscape: the gear, the first line of content, and the tab bar stay clear of the status area and the home indicator. Safe-area CSS was not changed in this batch. JTF-5 already passed on the production Home Screen app. This check is only for the staging icon. If iOS will not install the page, note that and stop.
 

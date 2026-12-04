@@ -2,7 +2,7 @@
 
 **Document:** DECISION_LOG.md  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** Living log. Updated on 3 December 2026 for **GOV-001** (Founder approval of the seven operating principles), **Founder Acceptance of JTF-5**, **Founder approval of the DEC-010 minimum free-feature list**, and the **Product Manager’s formal clarification of DEC-008**. Documentation only. Application functionality was not changed.
+**Status:** Living log. Updated on 3 December 2026 for **GOV-001**, **Founder Acceptance of JTF-5**, the **DEC-010** minimum free-feature list, and the **DEC-008** clarification. Updated on 4 December 2026 for **INFRA-001** (live staging URLs), **PROCESS-001**, and **RELEASE-001**. Documentation only. Application functionality was not changed.
 
 **Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
 
@@ -148,5 +148,47 @@ The Founder approved **Cloudflare Pages Free** as the standard HTTPS staging env
 
 Staging-only UAT controls are added by `node staging/build.mjs` into `staging/dist`. The repository root `index.html` does not reference them. A merge that publishes `staging/` or that build output on GitHub Pages would put those controls on the production origin, so that path is excluded from production merges. The script writes purchase keys only when the hostname ends with `.pages.dev` and is not `kevinmhc.github.io`.
 
-Live staging URLs are filled in after the Founder authorises the Cloudflare account and the project is created. This log does not contain passwords or API tokens. Backend architecture (DEC-004 / the “not decided” row above) is unchanged: staging is still a static site.
+Staging is live as of 2026-12-04 (Asia/Hong_Kong). Cloudflare Pages Free project `japan-tax-free-tracker-staging` (project id `13f45b1e-a5d5-43cb-be72-2a1563f693cd`). Source is **none**: Git is not connected. Creating the project with a Git source failed (HTTP 401, code 8000011, an internal issue with this account’s Cloudflare Pages Git installation). The project was created without a Git source, so automatic development-branch previews are not connected. That is not a UAT blocker.
+
+The current staging site is a **Direct Upload** of `staging/dist` built from commit `ab5c31855071a628d9b54db4db5b330e3000302d`. Deployment id `47a1e3c4-cca7-42fa-84a9-c22bd4375c97`. That deployment’s environment is “production” **of the Pages project only**; it is not GitHub Pages production. `uses_functions` is false. No environment variables and no paid add-ons.
+
+- Stable URL: https://japan-tax-free-tracker-staging.pages.dev/
+- Immutable URL: https://47a1e3c4.japan-tax-free-tracker-staging.pages.dev/
+- Camera fixture: https://japan-tax-free-tracker-staging.pages.dev/jtr-qr.png
+
+Build settings stored on the project for a later Git connection: framework none; build command `node staging/build.mjs`; output `staging/dist`; root `/`; Functions off. Do not auto-deploy `main` with that build command until Git is connected carefully, because `main` does not currently contain `staging/build.mjs`.
+
+https://kevinmhc.github.io/japan-tax-free-tracker/ remains `?v=6` and does not load `staging-uat.js`. This log does not contain passwords or API tokens. Backend architecture (DEC-004 / the “not decided” row above) is unchanged: staging is still a static site.
+
+---
+
+## PROCESS-001 — Ultra Lean Workflow (Founder-approved 2026-12-04)
+
+**Status:** Approved. This decision does **not** authorise Batch B and does **not** change existing release conditions. Founder production release approval remains mandatory.
+
+Rules:
+
+- Execute approved batch requirements autonomously.
+- Skip a separate implementation plan unless a material technical or data risk requires one.
+- Make routine technical decisions without Product Manager approval.
+- Escalate only material risks, scope changes, costs, or conflicts with approved product principles.
+- GitHub is the single source of truth. Reference existing documents rather than reproducing them.
+- Keep delivery reports concise: changes, commit references, test results, known issues, and decisions required.
+- Retain necessary regression testing, data protection, backward compatibility, and release controls.
+
+---
+
+## RELEASE-001 — Batch A v7 release-control track (in force 2026-12-04)
+
+**Status:** **HOLD.** Production release is **not authorised**. The current step is Founder UAT on the HTTPS staging origin. This entry does not approve a go-live.
+
+RELEASE-001 is the existing Batch A v7 release-control track, not a new production-release approval. Conditions that stay in force:
+
+- Pull request #1 stays open and unmerged.
+- Production remains GitHub Pages from `main` at https://kevinmhc.github.io/japan-tax-free-tracker/, cache-bust `?v=6`.
+- Do not deploy v7 until a separate Founder production release approval.
+- Founder UAT uses the HTTPS staging origin only, with synthetic data. Do not use the live site.
+- Staging utilities must not enter a production merge. Exclude `staging/` from any commit or upload that updates the live site.
+- No RC2 application behaviour change unless a defect is identified.
+- Regression testing, data protection, backward compatibility, and release controls remain in force.
 
