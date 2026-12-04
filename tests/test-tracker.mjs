@@ -10,10 +10,10 @@
  */
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { readFileSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, statSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -537,6 +537,80 @@ const completed = API.clearStoredData();
 assert(completed.complete === true, "clear completes when recovery copies can be removed");
 assert(!clearMem[API.LAST_GOOD_KEY] && !clearMem[API.CORRUPT_KEY], "complete clear removes both recovery copies");
 eq(clearMem["japan-tax-free-ui-lang"], "en", "complete clear keeps the language preference");
+assert(!clearMem[API.CLEANUP_PENDING_KEY], "complete clear removes the durable deletion marker");
+
+console.log("\n=== Incomplete deletion survives reload ===\n");
+
+const markerBlock = {};
+const markerMem = installMemoryStorage({
+  [API.STORAGE_KEY]: rawGood,
+  [API.LAST_GOOD_KEY]: rawGood,
+  "japan-tax-free-ui-lang": "zh"
+}, markerBlock);
+API.loadStore();
+markerBlock.throwSet = (key) => key === API.CLEANUP_PENDING_KEY;
+const markerFailed = API.clearStoredData();
+assert(markerFailed.complete === false && markerFailed.primaryCleared === false, "clear aborts when the deletion marker cannot be saved");
+eq(markerMem[API.STORAGE_KEY], rawGood, "a failed marker write does not empty the primary");
+eq(markerMem[API.LAST_GOOD_KEY], rawGood, "a failed marker write does not remove last-good");
+
+const keepMem = installMemoryStorage({ [API.STORAGE_KEY]: rawGood, [API.LAST_GOOD_KEY]: rawGood });
+API.loadStore();
+keepMem.__throw = false;
+const originalGet = globalThis.localStorage.getItem;
+globalThis.localStorage.getItem = (key) => {
+  throw new Error("denied");
+};
+const storageDenied = API.loadStore();
+eq(storageDenied.status, "storage-error", "a storage read failure stays a storage failure");
+eq(keepMem[API.STORAGE_KEY], rawGood, "a storage read failure does not rewrite the primary");
+eq(keepMem[API.LAST_GOOD_KEY], rawGood, "a storage read failure does not remove last-good");
+globalThis.localStorage.getItem = originalGet;
+
+installMemoryStorage({});
+API.loadStore();
+assert(!API.getRecoveryState().cleanupPending, "a clean store clears the in-memory deletion flag");
+const reloadMem = installMemoryStorage({
+  [API.STORAGE_KEY]: JSON.stringify(API.emptyStore()),
+  [API.LAST_GOOD_KEY]: rawGood,
+  [API.CLEANUP_PENDING_KEY]: JSON.stringify({ version: 2, primaryCleared: true, quarantine: ["last-good", "corrupt"] })
+});
+const reloaded = API.loadStore();
+assert(reloaded.recovery.cleanupPending === true, "incomplete deletion is still visible after reload");
+eq(reloaded.store.purchases.length, 0, "reload does not resurrect quarantined purchases into the list");
+const refused = API.restoreLastGood();
+assert(!refused.ok && refused.code === "cleanup-pending", "quarantined last-good is not restored");
+eq(reloadMem[API.LAST_GOOD_KEY], rawGood, "a refused restore leaves the quarantined payload untouched");
+eq(JSON.parse(reloadMem[API.STORAGE_KEY]).purchases.length, 0, "a refused restore does not write last-good over the primary");
+assert(!API.peekLastGood().ok && API.peekLastGood().code === "cleanup-pending", "quarantined last-good is not offered");
+const retried = API.retryDeletionCleanup();
+assert(retried.complete === true, "retry finishes the deletion when removal works");
+assert(!reloadMem[API.LAST_GOOD_KEY] && !reloadMem[API.CLEANUP_PENDING_KEY], "successful cleanup removes the recovery copy and the marker");
+const afterRetry = API.loadStore();
+assert(afterRetry.recovery.cleanupPending === false, "a finished cleanup is not pending after reload");
+
+const newerMem = installMemoryStorage({
+  [API.STORAGE_KEY]: JSON.stringify(sampleStore([samplePurchase({ id: "after", shop: "Added After", notes: "synthetic" })])),
+  [API.LAST_GOOD_KEY]: rawGood,
+  [API.CLEANUP_PENDING_KEY]: JSON.stringify({ version: 2, primaryCleared: true, quarantine: ["last-good", "corrupt"] })
+});
+API.loadStore();
+const keptNewer = API.retryDeletionCleanup();
+assert(keptNewer.complete === true, "retry can finish cleanup without discarding a newer primary");
+eq(JSON.parse(newerMem[API.STORAGE_KEY]).purchases[0].shop, "Added After", "retry leaves purchases saved after the primary was cleared");
+assert(!newerMem[API.LAST_GOOD_KEY], "retry still removes the quarantined last-good");
+
+console.log("\n=== Actual v6 application files ===\n");
+
+const v6AppPath = join(SITE_ROOT, "tests/fixtures/v6/app.js");
+const v6Bytes = readFileSync(v6AppPath);
+eq(
+  createHash("sha256").update(v6Bytes).digest("hex"),
+  "b63e3b7cf02ee64d78626fb351ea01d9a1776f9b67f67f192fa4087b2eabe4c9",
+  "vendored v6 app.js matches production commit 5b1b4af"
+);
+assert(!v6Bytes.includes("CLEANUP_PENDING_KEY"), "v6 app.js has no deletion-marker code");
+assert(v6Bytes.includes("japan-tax-free-purchases-v1"), "v6 app.js uses the same primary key");
 
 I18N.setLang("zh");
 assert(I18N.t("import.errorJson").includes("JSON"), "Chinese invalid-JSON error is localised");
@@ -545,6 +619,10 @@ I18N.setLang("en");
 assert(/not valid JSON/i.test(I18N.t("import.errorJson")), "English invalid-JSON error is localised");
 assert(/could not be read/i.test(I18N.t("recovery.corrupt")), "English recovery copy says the data could not be read");
 assert(/not the same as having no records/i.test(I18N.t("recovery.storage")), "English storage failure is not described as an empty store");
+assert(/changes made after that save/i.test(I18N.t("recovery.honest")), "English copy says restore can drop later edits");
+I18N.setLang("zh");
+assert(I18N.t("recovery.honest").includes("先改"), "Chinese copy says restore can drop later edits");
+I18N.setLang("en");
 assert(!/icloud|google drive|dropbox/i.test(I18N.t("recovery.honest") + I18N.t("backup.honest")), "honesty copy does not name a cloud drive");
 I18N.setLang("zh");
 
@@ -662,38 +740,6 @@ function startServer() {
       resolve({ server, origin: `http://127.0.0.1:${port}` });
     });
   });
-}
-
-function makeQrPng(text, dest) {
-  mkdirSync("/tmp/tax-free-test", { recursive: true });
-  const py = `
-import sys
-try:
-    import qrcode
-except ImportError:
-    sys.exit(2)
-img = qrcode.make(sys.argv[1])
-img.save(sys.argv[2])
-`;
-  const script = "/tmp/tax-free-test/make_qr.py";
-  writeFileSync(script, py);
-  try {
-    execFileSync("python3", [script, text, dest], { stdio: "pipe" });
-    return existsSync(dest);
-  } catch (err) {
-    if (err.status === 2) {
-      try {
-        execFileSync("python3", ["-m", "pip", "install", "--quiet", "qrcode"], { stdio: "pipe" });
-        execFileSync("python3", [script, text, dest], { stdio: "pipe" });
-        return existsSync(dest);
-      } catch (err2) {
-        console.warn("QR fixture could not be generated:", err2.message);
-        return false;
-      }
-    }
-    console.warn("QR fixture could not be generated:", err.message);
-    return false;
-  }
 }
 
 const consoleErrors = [];
@@ -951,28 +997,24 @@ try {
     }
   }
 
-  // QR photo → operator match (on-device)
-  const qrPath = "/tmp/tax-free-test/jtr-qr.png";
-  const qrOk = makeQrPng("https://j-taxrefund.com/refund/abc", qrPath);
-  if (qrOk) {
-    await page.click("#btn-add");
-    await page.waitForSelector("#sheet-root:not([hidden])");
-    await page.click("#btn-scan");
-    await page.waitForSelector("#scan-root:not([hidden])");
-    await page.setInputFiles("#scan-file", qrPath);
-    await page.waitForFunction(() => {
-      const status = document.getElementById("scan-status");
-      const url = document.getElementById("field-scanned-url");
-      return (url && url.value.indexOf("j-taxrefund.com") !== -1) || (status && !status.hidden && status.textContent.length > 0);
-    }, null, { timeout: 15000 });
-    const scanned = await page.inputValue("#field-scanned-url");
-    assert(scanned.includes("j-taxrefund.com"), "scanned URL stored: " + scanned);
-    eq(await page.inputValue("#field-operator"), "J-TaxRefund", "QR domain pre-selects J-TaxRefund");
-    await page.click("#btn-cancel");
-    await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
-  } else {
-    assert(true, "QR photo fixture skipped (qrcode package unavailable)");
-  }
+  // QR photo → operator match (on-device). Fixture is committed; no runtime QR library.
+  const qrPath = join(SITE_ROOT, "tests/fixtures/jtr-qr.png");
+  assert(existsSync(qrPath) && statSync(qrPath).size > 200, "synthetic QR fixture is in the repo");
+  await page.click("#btn-add");
+  await page.waitForSelector("#sheet-root:not([hidden])");
+  await page.click("#btn-scan");
+  await page.waitForSelector("#scan-root:not([hidden])");
+  await page.setInputFiles("#scan-file", qrPath);
+  await page.waitForFunction(() => {
+    const status = document.getElementById("scan-status");
+    const url = document.getElementById("field-scanned-url");
+    return (url && url.value.indexOf("j-taxrefund.com") !== -1) || (status && !status.hidden && status.textContent.length > 0);
+  }, null, { timeout: 15000 });
+  const scanned = await page.inputValue("#field-scanned-url");
+  assert(scanned.includes("j-taxrefund.com"), "scanned URL stored: " + scanned);
+  eq(await page.inputValue("#field-operator"), "J-TaxRefund", "QR domain pre-selects J-TaxRefund");
+  await page.click("#btn-cancel");
+  await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
 
   // Add second purchase (8%, Other operator, different status)
   await page.click("#btn-add");
@@ -1308,6 +1350,142 @@ try {
   await recovery.page.evaluate(() => window.scrollTo(0, 0));
   await recovery.page.screenshot({ path: artifact("recovery-save-error.png"), fullPage: false });
   await recovery.context.close();
+
+  const cleanup = await newMobilePage("light");
+  await cleanup.page.goto(origin + "/", { waitUntil: "networkidle" });
+  await cleanup.page.evaluate((keys) => {
+    const purchase = {
+      id: "sample-1",
+      shop: "Sample Shop",
+      date: "2026-11-01",
+      amount: 11000,
+      tax: 1000,
+      operator: "J-TaxRefund",
+      operatorOther: "",
+      registered: false,
+      operatorDeadline: "",
+      status: "not_registered",
+      notes: "synthetic",
+      trip: "",
+      scannedUrl: "",
+      refundMethod: "card",
+      feePercent: ""
+    };
+    const store = { version: 2, purchases: [purchase], departureDate: "", airport: "", checks: {}, groupBy: "date" };
+    localStorage.setItem(keys.primary, JSON.stringify(store));
+    localStorage.setItem(keys.last, JSON.stringify(store));
+  }, { primary: API.STORAGE_KEY, last: API.LAST_GOOD_KEY });
+  await cleanup.page.reload({ waitUntil: "networkidle" });
+  await cleanup.page.evaluate((lastKey) => {
+    const origRemove = localStorage.removeItem.bind(localStorage);
+    localStorage.removeItem = function (name) {
+      if (name === lastKey) throw new Error("remove-failed");
+      return origRemove(name);
+    };
+  }, API.LAST_GOOD_KEY);
+  await cleanup.page.click("#btn-settings");
+  await cleanup.page.waitForSelector("#view-settings:not([hidden])");
+  await cleanup.page.click("#btn-clear");
+  await cleanup.page.waitForSelector("#clear-modal:not([hidden])");
+  await cleanup.page.check("#clear-ack");
+  await cleanup.page.click("#btn-clear-confirm");
+  const incompleteText = await cleanup.page.locator("#clear-result").innerText();
+  assert(/尚未完成|not complete/i.test(incompleteText), "clear tells the user deletion is not complete: " + incompleteText);
+  await cleanup.page.reload({ waitUntil: "networkidle" });
+  assert(await cleanup.page.locator("#cleanup-banner").isVisible(), "incomplete deletion banner is still visible after reload");
+  assert(!(await cleanup.page.locator("#purchase-list").innerText()).includes("Sample Shop"), "reload does not show the quarantined shop");
+  assert(await cleanup.page.locator("#recovery-modal").isHidden(), "quarantined data does not open the restore dialog");
+  await cleanup.page.click("#btn-cleanup-retry");
+  await cleanup.page.waitForSelector("#cleanup-banner[hidden]", { state: "attached" });
+  const leftLast = await cleanup.page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
+  const leftMarker = await cleanup.page.evaluate((key) => localStorage.getItem(key), API.CLEANUP_PENDING_KEY);
+  assert(!leftLast && !leftMarker, "retry removes the recovery copy and the marker");
+  await cleanup.context.close();
+
+  const v6PageUrl = origin + "/tests/fixtures/v6/index.html";
+  const round = await newMobilePage("light");
+  async function editNotes(page, notes) {
+    await page.locator(".purchase-card button[data-action='edit']").first().click();
+    await page.waitForSelector("#sheet-root:not([hidden])");
+    await page.fill("#field-notes", notes);
+    await page.click("#btn-save");
+    await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  }
+  await round.page.goto(v6PageUrl, { waitUntil: "networkidle" });
+  await round.page.evaluate((key) => {
+    localStorage.clear();
+    localStorage.setItem(key, JSON.stringify({
+      version: 2,
+      purchases: [{
+        id: "sample-1",
+        shop: "Sample Shop",
+        date: "2026-11-01",
+        amount: 11000,
+        tax: 1000,
+        operator: "J-TaxRefund",
+        operatorOther: "",
+        registered: false,
+        operatorDeadline: "",
+        status: "not_registered",
+        notes: "from v6",
+        trip: "",
+        scannedUrl: "",
+        refundMethod: "card",
+        feePercent: ""
+      }],
+      departureDate: "",
+      airport: "",
+      checks: {},
+      groupBy: "date"
+    }));
+  }, API.STORAGE_KEY);
+  await round.page.reload({ waitUntil: "networkidle" });
+  assert((await round.page.locator("#purchase-list").innerText()).includes("from v6"), "v6 application shows the synthetic record");
+  await editNotes(round.page, "from v6 again");
+  await round.page.goto(origin + "/", { waitUntil: "networkidle" });
+  assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 again"), "v7 reads the record saved by the v6 application");
+  await editNotes(round.page, "from v7");
+  const sideKeys = await round.page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
+  assert(sideKeys && sideKeys.includes("from v7"), "v7 wrote a last-good copy");
+  await round.page.goto(v6PageUrl, { waitUntil: "networkidle" });
+  const v6AfterV7 = await round.page.locator("#purchase-list").innerText();
+  assert(v6AfterV7.includes("from v7"), "v6 application reads the record saved by v7");
+  assert(!v6AfterV7.includes("from v6 again"), "v6 does not resurrect the older note");
+  eq(await round.page.locator(".purchase-card").count(), 1, "v6 shows one card, not the last-good key as a second record");
+  await round.page.evaluate((keys) => {
+    localStorage.setItem(keys.last, JSON.stringify({
+      version: 2,
+      purchases: [{
+        id: "other",
+        shop: "Quarantine Shop",
+        date: "2026-11-01",
+        amount: 11000,
+        tax: 1000,
+        operator: "J-TaxRefund",
+        operatorOther: "",
+        registered: false,
+        operatorDeadline: "",
+        status: "not_registered",
+        notes: "should not appear",
+        trip: "",
+        scannedUrl: "",
+        refundMethod: "card",
+        feePercent: ""
+      }],
+      departureDate: "",
+      airport: "",
+      checks: {},
+      groupBy: "date"
+    }));
+    localStorage.setItem(keys.marker, JSON.stringify({ version: 2, primaryCleared: true }));
+  }, { last: API.LAST_GOOD_KEY, marker: API.CLEANUP_PENDING_KEY });
+  await round.page.reload({ waitUntil: "networkidle" });
+  const v6Ignored = await round.page.locator("#purchase-list").innerText();
+  assert(v6Ignored.includes("from v7") && !v6Ignored.includes("Quarantine Shop"), "v6 ignores last-good and the deletion marker");
+  await editNotes(round.page, "from v6 return");
+  await round.page.goto(origin + "/", { waitUntil: "networkidle" });
+  assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
+  await round.context.close();
 
   // Flattened purchases screenshots (light + dark, default Chinese) and gear close-ups
   for (const scheme of ["light", "dark"]) {

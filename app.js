@@ -303,6 +303,7 @@
 
   var LAST_GOOD_KEY = "japan-tax-free-purchases-v1-last-good";
   var CORRUPT_KEY = "japan-tax-free-purchases-v1-corrupt";
+  var CLEANUP_PENDING_KEY = "japan-tax-free-purchases-v1-cleanup-pending";
 
   var recoveryState = {
     active: false,
@@ -451,12 +452,142 @@
     };
   }
 
+  function readCleanupMarker() {
+    var read = storageGet(CLEANUP_PENDING_KEY);
+    if (!read.ok) return { ok: false, code: "storage-error", pending: true, primaryCleared: false };
+    if (read.value === null || read.value === "") {
+      return { ok: true, pending: false, primaryCleared: false };
+    }
+    var primaryCleared = true;
+    try {
+      var data = JSON.parse(read.value);
+      primaryCleared = !!(data && data.primaryCleared === true);
+    } catch (err) {
+      primaryCleared = true;
+    }
+    return { ok: true, pending: true, primaryCleared: primaryCleared };
+  }
+
+  function writeCleanupMarker(primaryCleared) {
+    var payload = JSON.stringify({
+      version: SCHEMA_VERSION,
+      primaryCleared: !!primaryCleared,
+      quarantine: ["last-good", "corrupt"]
+    });
+    var wrote = storageSet(CLEANUP_PENDING_KEY, payload);
+    if (!wrote.ok) return { ok: false, code: "write-failed" };
+    recoveryCleanupPending = true;
+    return { ok: true };
+  }
+
+  function clearCleanupMarker() {
+    var removed = storageRemove(CLEANUP_PENDING_KEY);
+    var left = storageGet(CLEANUP_PENDING_KEY);
+    return removed.ok && left.ok && !left.value;
+  }
+
+  function removeRecoveryCopies() {
+    var lastRemoved = storageRemove(LAST_GOOD_KEY);
+    var corruptRemoved = storageRemove(CORRUPT_KEY);
+    var lastLeft = storageGet(LAST_GOOD_KEY);
+    var corruptLeft = storageGet(CORRUPT_KEY);
+    return lastRemoved.ok && corruptRemoved.ok &&
+      lastLeft.ok && corruptLeft.ok &&
+      !lastLeft.value && !corruptLeft.value;
+  }
+
+  function finishQuarantine() {
+    if (!removeRecoveryCopies()) {
+      recoveryCleanupPending = true;
+      return false;
+    }
+    var markerGone = clearCleanupMarker();
+    recoveryCleanupPending = !markerGone;
+    return markerGone;
+  }
+
+  function restoreBlockedReason() {
+    var marker = readCleanupMarker();
+    if (!marker.ok) return "storage-error";
+    if (marker.pending || recoveryCleanupPending) return "cleanup-pending";
+    return "";
+  }
+
+  function performDeletion(options) {
+    var preserve = !!(options && options.preserveClearedPrimary);
+    var marker = readCleanupMarker();
+    if (!marker.ok) {
+      return { ok: false, code: "storage-error", complete: false, primaryCleared: false, recoveryCleared: false };
+    }
+    var alreadyCleared = marker.pending && marker.primaryCleared;
+    if (!(preserve && alreadyCleared)) {
+      if (!marker.pending || marker.primaryCleared) {
+        var started = writeCleanupMarker(false);
+        if (!started.ok) {
+          return { ok: false, code: "write-failed", complete: false, primaryCleared: false, recoveryCleared: false };
+        }
+      }
+      var json = JSON.stringify(storePayload(emptyStore()));
+      var primary = storageSet(STORAGE_KEY, json);
+      if (!primary.ok) {
+        return { ok: false, code: "write-failed", complete: false, primaryCleared: false, recoveryCleared: false };
+      }
+      var marked = writeCleanupMarker(true);
+      if (!marked.ok) {
+        blankRecovery();
+        recoveryCleanupPending = true;
+        return {
+          ok: false,
+          code: "write-failed",
+          complete: false,
+          primaryCleared: true,
+          recoveryCleared: false,
+          store: emptyStore()
+        };
+      }
+    }
+    blankRecovery();
+    if (!finishQuarantine()) {
+      return {
+        ok: false,
+        code: "recovery-cleanup-failed",
+        complete: false,
+        primaryCleared: true,
+        recoveryCleared: false,
+        store: emptyStore()
+      };
+    }
+    var after = storageGet(STORAGE_KEY);
+    var classified = after.ok ? classifyRaw(after.value) : { kind: "missing" };
+    var store = classified.kind === "ok" ? classified.store : emptyStore();
+    return {
+      ok: true,
+      code: "ok",
+      complete: true,
+      primaryCleared: true,
+      recoveryCleared: true,
+      store: store
+    };
+  }
+
   function loadStore() {
+    var marker = readCleanupMarker();
     var read = storageGet(STORAGE_KEY);
-    if (!read.ok) {
+    if (!read.ok || !marker.ok) {
       enterRecovery("storage", "", null, null);
       recoveryState.corruptStashed = false;
+      if (!marker.ok) recoveryCleanupPending = true;
+      else recoveryCleanupPending = !!marker.pending;
       return loadResult("storage-error", emptyStore());
+    }
+    recoveryCleanupPending = !!marker.pending;
+    if (marker.pending) {
+      blankRecovery();
+      recoveryCleanupPending = true;
+      var pendingClass = classifyRaw(read.value);
+      if (pendingClass.kind === "ok") return loadResult("ok", pendingClass.store);
+      if (pendingClass.kind === "missing") return loadResult("empty", emptyStore());
+      return loadResult("cleanup-pending", emptyStore());
     }
     var classified = classifyRaw(read.value);
     if (classified.kind === "missing") {
@@ -477,18 +608,6 @@
     }
     enterRecovery("corrupt", classified.raw, null, null);
     return loadResult("corrupt", emptyStore());
-  }
-
-  function recoveryKeysGone() {
-    var lastRemoved = storageRemove(LAST_GOOD_KEY);
-    var corruptRemoved = storageRemove(CORRUPT_KEY);
-    var lastLeft = storageGet(LAST_GOOD_KEY);
-    var corruptLeft = storageGet(CORRUPT_KEY);
-    var gone = lastRemoved.ok && corruptRemoved.ok &&
-      lastLeft.ok && corruptLeft.ok &&
-      !lastLeft.value && !corruptLeft.value;
-    recoveryCleanupPending = !gone;
-    return gone;
   }
 
   function saveStore(store, options) {
@@ -513,7 +632,7 @@
         recoveryCleanupPending: recoveryCleanupPending
       };
     }
-    if (recoveryCleanupPending) recoveryKeysGone();
+    if (recoveryCleanupPending) finishQuarantine();
     if (recoveryCleanupPending) {
       return {
         ok: true,
@@ -534,6 +653,8 @@
   }
 
   function peekLastGood() {
+    var blocked = restoreBlockedReason();
+    if (blocked) return { ok: false, code: blocked };
     var read = storageGet(LAST_GOOD_KEY);
     if (!read.ok) return { ok: false, code: "storage-error" };
     if (!read.value) return { ok: false, code: "no-last-good" };
@@ -543,9 +664,11 @@
   }
 
   function restoreLastGood() {
+    var blocked = restoreBlockedReason();
+    if (blocked) return { ok: false, code: blocked, persisted: false };
     if (!recoveryState.active) return { ok: false, code: "no-recovery" };
     var snap = peekLastGood();
-    if (!snap.ok) return { ok: false, code: snap.code || "no-last-good" };
+    if (!snap.ok) return { ok: false, code: snap.code || "no-last-good", persisted: false };
     var written = storageSet(STORAGE_KEY, snap.raw);
     if (!written.ok) return { ok: false, code: "write-failed", persisted: false };
     storageRemove(CORRUPT_KEY);
@@ -582,61 +705,40 @@
   }
 
   function discardRecovery(ack) {
-    if (!recoveryState.active) return { ok: false, code: "no-recovery" };
     if (!ack) return { ok: false, code: "ack-required" };
-    var json = JSON.stringify(storePayload(emptyStore()));
-    var primary = storageSet(STORAGE_KEY, json);
-    if (!primary.ok) return { ok: false, code: "write-failed", complete: false, primaryCleared: false };
-    var cleaned = recoveryKeysGone();
-    blankRecovery();
-    if (!cleaned) {
-      return {
-        ok: false,
-        code: "recovery-cleanup-failed",
-        complete: false,
-        primaryCleared: true,
-        store: emptyStore()
-      };
-    }
-    return { ok: true, code: "ok", complete: true, primaryCleared: true, store: emptyStore() };
+    if (!recoveryState.active) return { ok: false, code: "no-recovery" };
+    return performDeletion();
   }
 
   function clearStoredData() {
-    var json = JSON.stringify(storePayload(emptyStore()));
-    var primary = storageSet(STORAGE_KEY, json);
-    if (!primary.ok) {
-      return {
-        ok: false,
-        code: "write-failed",
-        complete: false,
-        primaryCleared: false,
-        recoveryCleared: false
-      };
+    return performDeletion();
+  }
+
+  function retryDeletionCleanup() {
+    var marker = readCleanupMarker();
+    if (!marker.ok) {
+      return { ok: false, code: "storage-error", complete: false, primaryCleared: false, recoveryCleared: false };
     }
-    var cleaned = recoveryKeysGone();
-    blankRecovery();
-    if (!cleaned) {
+    if (!marker.pending) {
+      recoveryCleanupPending = false;
+      var current = storageGet(STORAGE_KEY);
+      var classified = current.ok ? classifyRaw(current.value) : { kind: "missing" };
       return {
-        ok: false,
-        code: "recovery-cleanup-failed",
-        complete: false,
+        ok: true,
+        code: "nothing-pending",
+        complete: true,
         primaryCleared: true,
-        recoveryCleared: false,
-        store: emptyStore()
+        recoveryCleared: true,
+        store: classified.kind === "ok" ? classified.store : emptyStore()
       };
     }
-    return {
-      ok: true,
-      code: "ok",
-      complete: true,
-      primaryCleared: true,
-      recoveryCleared: true,
-      store: emptyStore()
-    };
+    return performDeletion({ preserveClearedPrimary: true });
   }
 
   function hasRecoveryResidue() {
     if (recoveryState.active || recoveryCleanupPending) return true;
+    var marker = readCleanupMarker();
+    if (!marker.ok || marker.pending) return true;
     var last = storageGet(LAST_GOOD_KEY);
     var corrupt = storageGet(CORRUPT_KEY);
     if (!last.ok || !corrupt.ok) return true;
@@ -873,6 +975,7 @@
     STORAGE_KEY: STORAGE_KEY,
     LAST_GOOD_KEY: LAST_GOOD_KEY,
     CORRUPT_KEY: CORRUPT_KEY,
+    CLEANUP_PENDING_KEY: CLEANUP_PENDING_KEY,
     SCHEMA_VERSION: SCHEMA_VERSION,
     parseLocalDate: parseLocalDate,
     formatLocalDate: formatLocalDate,
@@ -892,9 +995,11 @@
     emptyStore: emptyStore,
     getRecoveryState: getRecoveryState,
     restoreLastGood: restoreLastGood,
+    peekLastGood: peekLastGood,
     acceptReadableRecords: acceptReadableRecords,
     discardRecovery: discardRecovery,
     clearStoredData: clearStoredData,
+    retryDeletionCleanup: retryDeletionCleanup,
     hasRecoveryResidue: hasRecoveryResidue,
     languageFromImport: languageFromImport,
     t: t,
@@ -1012,6 +1117,9 @@
     el.langSelect = $("lang-select");
     el.recoveryBanner = $("recovery-banner");
     el.recoveryBannerText = $("recovery-banner-text");
+    el.cleanupBanner = $("cleanup-banner");
+    el.cleanupBannerText = $("cleanup-banner-text");
+    el.btnCleanupRetry = $("btn-cleanup-retry");
     el.btnRecoveryOpen = $("btn-recovery-open");
     el.saveError = $("save-error");
     el.recoveryModal = $("recovery-modal");
@@ -1149,6 +1257,7 @@
       if (typeof api.mountList === "function") api.mountList();
     }
     renderRecovery();
+    renderCleanup();
   }
 
   function renderDeadlines(items) {
@@ -1557,8 +1666,9 @@
   }
 
   function applyLoadResult(result) {
-    if (result.status === "ok" || result.status === "empty") state.store = result.store;
-    else state.store = emptyStore();
+    if (result.status === "ok" || result.status === "empty" || result.status === "cleanup-pending") {
+      state.store = result.store || emptyStore();
+    } else state.store = emptyStore();
     return result;
   }
 
@@ -1632,6 +1742,13 @@
     if (el.recoveryModal && !el.recoveryModal.hidden) fillRecoveryModal();
   }
 
+  function renderCleanup() {
+    if (!el.cleanupBanner) return;
+    var show = !!recoveryCleanupPending && !recoveryState.active;
+    el.cleanupBanner.hidden = !show;
+    if (show && el.cleanupBannerText) el.cleanupBannerText.textContent = t("cleanup.banner");
+  }
+
   function fillRecoveryModal() {
     if (!el.recoveryDetail) return;
     var key = "recovery.corrupt";
@@ -1642,7 +1759,8 @@
       detail += " " + t("recovery.stashFailed");
     }
     var snap = peekLastGood();
-    if (!snap.ok) detail += " " + t("recovery.noLastGood");
+    if (!snap.ok && snap.code === "cleanup-pending") detail += " " + t("cleanup.blockedRestore");
+    else if (!snap.ok) detail += " " + t("recovery.noLastGood");
     el.recoveryDetail.textContent = detail;
     if (el.btnRecoveryRestore) el.btnRecoveryRestore.disabled = !snap.ok;
     if (el.btnRecoveryKeep) {
@@ -1825,6 +1943,15 @@
 
   function closeClearModal() {
     if (el.clearModal) el.clearModal.hidden = true;
+  }
+
+  function onCleanupRetry() {
+    var result = retryDeletionCleanup();
+    var loaded = loadStore();
+    applyLoadResult(loaded);
+    if (!result.complete) showSaveBanner(t("clear.incomplete"));
+    else hideSaveBanner();
+    render();
   }
 
   function confirmClear() {
@@ -2227,6 +2354,7 @@
     if (el.btnImportExport) el.btnImportExport.addEventListener("click", exportJson);
     if (el.btnImportReplaceConfirm) el.btnImportReplaceConfirm.addEventListener("click", function () { applyImport("replace"); });
     if (el.btnRecoveryOpen) el.btnRecoveryOpen.addEventListener("click", openRecoveryModal);
+    if (el.btnCleanupRetry) el.btnCleanupRetry.addEventListener("click", onCleanupRetry);
     if (el.btnRecoveryClose) el.btnRecoveryClose.addEventListener("click", closeRecoveryModal);
     if (el.btnRecoveryDownload) el.btnRecoveryDownload.addEventListener("click", onRecoveryDownload);
     if (el.btnRecoveryRestore) el.btnRecoveryRestore.addEventListener("click", onRecoveryRestore);

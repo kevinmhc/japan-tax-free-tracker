@@ -83,6 +83,10 @@
       <p id="recovery-banner-text"></p>
       <button type="button" class="btn-secondary" id="btn-recovery-open" data-i18n="recovery.review">檢查恢復</button>
     </div>
+    <div id="cleanup-banner" class="recovery-banner" hidden role="alert">
+      <p id="cleanup-banner-text" data-i18n="cleanup.banner">刪除尚未完成。今次刪除留下嘅本機恢復副本唔會用嚟恢復紀錄。請再試一次完成刪除。</p>
+      <button type="button" class="btn-secondary" id="btn-cleanup-retry" data-i18n="cleanup.retry">再試完成刪除</button>
+    </div>
     <p id="save-error" class="save-banner" hidden role="alert"></p>
     <div id="view-purchases" class="view" data-view="purchases">
       <aside class="banner" role="note" data-i18n="banner">托運行李前，先在海關機或 Visit Japan Web 完成核對。</aside>
@@ -392,7 +396,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
       <h2 id="recovery-title" data-i18n="recovery.title">此裝置上嘅紀錄需要檢查</h2>
       <p id="recovery-detail"></p>
-      <p class="footer-note" id="recovery-honest" data-i18n="recovery.honest">「上次成功儲存」只係呢部裝置上一次寫入成功嘅副本，唔係完整歷史，亦唔可以搬去另一部手機。如果瀏覽器入面呢個網站嘅資料被清走，呢份副本都會冇。唯一可以自己保存嘅，係你下載或匯出嘅 JSON 檔。</p>
+      <p class="footer-note" id="recovery-honest" data-i18n="recovery.honest">「上次成功儲存」只係呢部裝置上一次寫入成功嘅副本，唔係完整歷史，亦唔可以搬去另一部手機。恢復會用呢份副本取代此裝置而家嘅清單，所以上次成功儲存之後先改嘅內容會唔見。如果瀏覽器入面呢個網站嘅資料被清走，呢份副本都會冇。唯一可以自己保存嘅，係你下載或匯出嘅 JSON 檔。</p>
       <label class="ack-row" for="recovery-ack">
         <input type="checkbox" id="recovery-ack">
         <span data-i18n="recovery.ack">我明白未下載嘅資料可能無法還原，確認後會覆蓋此裝置上嘅原文。</span>
