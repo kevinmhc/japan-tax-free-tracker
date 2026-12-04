@@ -4,7 +4,7 @@ A private, mobile-friendly page for logging Japan tourist tax-free purchases und
 
 Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. Receipt QR photos and the camera feed are processed on this device only and are never uploaded. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
-Assets are cache-busted with `?v=7` (HTML and JS/CSS together). After an update, do a refresh if a tab or style looks stale. See [`docs/RELEASE.md`](docs/RELEASE.md).
+Assets on this branch are cache-busted with `?v=8` (HTML and JS/CSS together). Production on `main` stays `?v=7` until a separate release approval. After an update, do a refresh if a tab or style looks stale. See [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ## Tests
 

@@ -2,7 +2,7 @@
 
 **Document:** DECISION_LOG.md  
 **Date:** 3 December 2026 (Asia/Hong_Kong)  
-**Status:** Living log. Updated on 3 December 2026 for **GOV-001**, **Founder Acceptance of JTF-5**, the **DEC-010** minimum free-feature list, and the **DEC-008** clarification. Updated on 4 December 2026 for **INFRA-001** (live staging URLs), **PROCESS-001**, and **RELEASE-001**. Documentation only. Application functionality was not changed.
+**Status:** Living log. Updated on 3 December 2026 for **GOV-001**, **Founder Acceptance of JTF-5**, the **DEC-010** minimum free-feature list, and the **DEC-008** clarification. Updated on 4 December 2026 for **INFRA-001** (live staging URLs), **PROCESS-001**, **RELEASE-001**, and Founder authorisation of Batch B implementation (JTF-6, JTF-7, JTF-8). Production stays v7 until a separate release approval.
 
 **Cross-references:** [Product vision](./PRODUCT_VISION.md) · [Roadmap](./ROADMAP.md) · [Backlog](./BACKLOG.md) · [Sprint 1 technical assessment](./SPRINT-1-TECHNICAL-ASSESSMENT.md) · [Batch A implementation plan](./BATCH-A-IMPLEMENTATION-PLAN.md) · [DISCOVERY-001 baseline](./DISCOVERY-001-product-baseline.md)
 
@@ -192,4 +192,20 @@ Conditions that stay in force:
 - PROCESS-001 remains in force. It does not authorise Batch B and does not change these release conditions.
 - Regression testing, data protection, backward compatibility, and release controls remain in force. RC2 application behaviour is unchanged.
 - Rollback of this deploy is a revert of `main` to `5b1b4afda2339079555fc345e192bd1bfcf1ffd0`, which restores the `?v=6` HTML and assets together. Do not tell users to clear site data as the default rollback step.
+
+---
+
+## Batch B implementation (Founder-authorised 2026-12-04)
+
+**Status:** Authorised for implementation on a branch. This is not a production release. GitHub Pages production stays the v7 tree on `main` at commit `02fde256e15d93e8b86182be6c802675c2f514df` until a separate Founder release approval. The target cache-bust for this work is `?v=8`. Do not merge this branch. Do not deploy it to GitHub Pages. Do not change GitHub Pages settings.
+
+Scope is JTF-6, JTF-7, and JTF-8 only. JTF-9 and JTF-19 are not started. JTF-5 is not reopened. Safe-area CSS is unchanged. Schema version stays 2 under `japan-tax-free-purchases-v1`. New fields are optional. v7 and older backups still import. Unknown fields are ignored by older versions.
+
+Routine decisions made with the tickets and DEC-004–DEC-011:
+
+1. **JTF-6.** Totals label gross tax, estimated net, and confirmed actual separately. A `refund_received` status is not the amount received. Optional `actualRefundYen` is preserved only when a backup already has a number, and it is left empty otherwise. The editor does not fill it. Recording and reconciliation stay in JTF-19.
+2. **JTF-7.** `status` is the process stage for the checklist and deadline reminders. A stored `registered` flag that disagrees is not rewritten on load, import, or upgrade, and no historical status is invented. Saving a purchase from the editor writes `registered` from the status left in the form. Choosing No does not downgrade Customs done or Refund received.
+3. **JTF-8.** Each fee result is known, partial, or unknown. Unknown fees are left out of totals and are not treated as ¥0. A fee a source states as none stays known. Cash Japan’s unstated per-transaction bound keeps that cash estimate partial. Card-versus-cash is marked incomplete unless both sides are fully stated. Traditional Chinese and English use the same disclosures.
+
+PROCESS-001 still requires a separate Founder release approval before production. Staging files on this branch are for a Direct Upload of `staging/dist` only and must not be published on GitHub Pages.
 

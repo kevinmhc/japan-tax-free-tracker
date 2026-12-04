@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
 /** Bump together with every cache-busted asset reference in index.html. */
-const EXPECTED_ASSET_VERSION = "7";
+const EXPECTED_ASSET_VERSION = "8";
 const unitOnly = process.argv.includes("--unit");
 
 const API = require(join(SITE_ROOT, "app.js"));
@@ -83,8 +83,10 @@ const totals = API.computeTotals([
 ]);
 eq(totals.totalSpent, 16500, "total spent");
 eq(totals.totalTax, 1500, "total tax");
-eq(totals.taxRefunded, 1000, "tax refunded");
-eq(totals.taxPending, 500, "tax pending");
+eq(totals.grossTax, 1500, "gross tax is the entered tax, not a net refund");
+assert(totals.confirmedActual == null, "refunded status does not create a confirmed actual");
+eq(totals.confirmedCount, 0, "no confirmed actual was recorded");
+assert(!Object.prototype.hasOwnProperty.call(totals, "taxRefunded"), "totals do not report tax on refunded rows as money received");
 
 const deadlines = API.upcomingDeadlines([
   { id: "a", shop: "A", date: "2026-11-01", status: "registered", registered: true, operatorDeadline: "" },
@@ -240,11 +242,13 @@ eq(OP.registrationDeadline("2026-11-01", "GTF-Planet"), "", "GTF 6-month-from-Gr
 const uniqlo = { shop: "UNIQLO Shibuya", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card" };
 const uniqloCard = OP.estimateNetRefund(uniqlo, { method: "card" });
 eq(uniqloCard.known, true, "UNIQLO card fee is known (~10%)");
+eq(uniqloCard.feeKnowledge, "partial", "UNIQLO about-10% fee is only partly confirmed");
 eq(uniqloCard.netMin, 900, "UNIQLO card net ¥900");
 eq(uniqloCard.netMax, 900, "UNIQLO card net is a single value");
 
 const cj = OP.estimateNetRefund(uniqlo, { method: "cash", airport: "kansai" });
 eq(cj.known, true, "UNIQLO cash at Kansai (Cash Japan) is estimable");
+eq(cj.feeKnowledge, "partial", "Cash Japan unstated min/max keeps the cash estimate partial");
 eq(cj.netMin, 810, "Cash Japan remaining +10% → net ¥810");
 
 const gloryEst = OP.estimateNetRefund(uniqlo, { method: "cash", airport: "haneda" });
@@ -267,13 +271,18 @@ eq(wa400.netMin, 1600, "WAmazing tax ¥2,000 fee 20% = ¥400 → net ¥1,600");
 
 const jtrUnknown = OP.estimateNetRefund({ shop: "Random shop", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card" });
 eq(jtrUnknown.known, false, "J-TaxRefund without a store override is unknown");
+eq(jtrUnknown.feeKnowledge, "unknown", "unknown shop fee is not a numeric net");
+assert(jtrUnknown.netMin == null, "unknown fee does not become a ¥0 net");
 assert(/未確認|unknown/i.test(jtrUnknown.labelZh + jtrUnknown.labelEn), "unknown fee labelled 費用未確認／估計");
 
 const donki = OP.estimateNetRefund({ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "card" });
 eq(donki.known, true, "Donki/PPIH card fee is stated as none");
+eq(donki.feeKnowledge, "known", "a source that states no operator fee is known, not an assumed zero");
 eq(donki.netMin, 1000, "Donki card: no operator fee, do not invent Cash Japan/Glory");
 const donkiCash = OP.estimateNetRefund({ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "cash" }, { airport: "kansai" });
 eq(donkiCash.known, false, "Donki cash network fee stays unconfirmed (operator for CJ/Glory unconfirmed)");
+eq(donkiCash.feeKnowledge, "unknown", "unconfirmed airport-cash fee is unknown");
+assert(donkiCash.netMin == null, "unconfirmed cash fee is not treated as ¥0");
 
 
 I18N.setLang("zh");
@@ -294,8 +303,172 @@ I18N.setLang("zh");
 
 const manual = OP.estimateNetRefund({ shop: "UNIQLO", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card", feePercent: 5 });
 eq(manual.netMin, 950, "manual 5% of tax replaces shop fee → net ¥950");
+eq(manual.feeKnowledge, "known", "a manual percent replaces only the stated shop fee");
 
 eq(API.parseImport(JSON.stringify({ version: 1, purchases: [v1Record] })).purchases[0].id, "x", "v1 import keeps id");
+
+console.log("\n=== JTF-6 / JTF-7 / JTF-8 amount, status, transparency ===\n");
+
+const refunded = {
+  id: "rf",
+  shop: "Sample Mart",
+  date: "2026-11-01",
+  amount: 11000,
+  tax: 1000,
+  operator: "Don Quijote/PPIH",
+  operatorOther: "",
+  registered: true,
+  operatorDeadline: "",
+  status: "refund_received",
+  notes: "synthetic",
+  refundMethod: "card",
+  feePercent: ""
+};
+const refundedNorm = API.normalizePurchase(refunded, false);
+eq(refundedNorm.status, "refund_received", "existing refunded status is kept");
+assert(!Object.prototype.hasOwnProperty.call(refundedNorm, "actualRefundYen"), "load does not invent actualRefundYen from refunded status");
+const refundedTotals = API.computeTotals([refundedNorm]);
+assert(refundedTotals.confirmedActual == null, "dashboard confirmed actual stays empty when only the status says refunded");
+eq(refundedTotals.grossTax, 1000, "gross tax stays the entered tax");
+eq(refundedTotals.estimate.feeKnowledge, "known", "Donki card estimate is a stated fee");
+eq(refundedTotals.estimate.netMin, 1000, "stated Donki card net is not copied into the confirmed actual");
+assert(refundedTotals.confirmedActual !== refundedTotals.estimate.netMin, "confirmed actual is not the estimate");
+
+const withActual = API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: 640, status: "refund_received" }), false);
+eq(withActual.actualRefundYen, 640, "an already stored actual refund is kept");
+eq(API.computeTotals([withActual]).confirmedActual, 640, "confirmed total uses only a stored actual, not the tax");
+const droppedActual = API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: "nope" }), true);
+assert(!Object.prototype.hasOwnProperty.call(droppedActual, "actualRefundYen"), "a non-numeric actual refund is dropped, not coerced to zero");
+
+const editorFilled = API.purchaseFromEditor(Object.assign({}, refunded, { tax: 1000, status: "refund_received" }));
+assert(!Object.prototype.hasOwnProperty.call(editorFilled, "actualRefundYen"), "saving the form does not fill an actual refund from status or tax");
+eq(editorFilled.registered, true, "editor derives registered from a later status");
+
+const divergent = API.normalizePurchase({
+  id: "div",
+  shop: "Sample Mart",
+  date: "2026-11-02",
+  amount: 5500,
+  tax: 500,
+  operator: "J-TaxRefund",
+  operatorOther: "",
+  registered: false,
+  operatorDeadline: "2026-12-01",
+  status: "customs_done",
+  notes: "",
+  refundMethod: "card"
+}, false);
+eq(divergent.status, "customs_done", "divergent record keeps its status");
+eq(divergent.registered, false, "divergent record keeps its registered flag on load");
+assert(!API.needsRegistration(divergent), "checklist follows status, not the stale registered flag");
+const divergentDeadlines = API.upcomingDeadlines([divergent], now);
+assert(divergentDeadlines.every((item) => item.kind !== "operator"), "operator reminder is not shown once status is past registration");
+assert(divergentDeadlines.some((item) => item.kind === "customs"), "customs deadline still applies before refund received");
+
+const flagOnly = {
+  id: "flag",
+  shop: "Sample Mart",
+  date: "2026-11-03",
+  amount: 5500,
+  tax: 500,
+  operator: "J-TaxRefund",
+  registered: true,
+  operatorDeadline: "2026-12-15",
+  status: "not_registered",
+  refundMethod: "card"
+};
+const flagNorm = API.normalizePurchase(flagOnly, false);
+eq(flagNorm.registered, true, "import keeps registered true when status is still not_registered");
+eq(flagNorm.status, "not_registered", "import does not invent a registered status from the flag");
+assert(API.needsRegistration(flagNorm), "not_registered still needs registration even if the flag says yes");
+assert(API.upcomingDeadlines([flagNorm], now).some((item) => item.kind === "operator"), "operator deadline follows not_registered");
+const editedFlag = API.purchaseFromEditor(flagNorm);
+eq(editedFlag.status, "not_registered", "editor keeps the stored status");
+eq(editedFlag.registered, false, "editor aligns the flag to that status when the user saves");
+
+const v7Divergent = API.parseImport(JSON.stringify({
+  version: 2,
+  purchases: [divergent, flagNorm, refunded]
+}));
+assert(v7Divergent.ok, "v7 backup with divergent statuses imports");
+eq(v7Divergent.purchases[0].status, "customs_done", "v7 import keeps customs_done");
+eq(v7Divergent.purchases[0].registered, false, "v7 import does not rewrite registered");
+eq(v7Divergent.purchases[1].status, "not_registered", "v7 import does not promote status from the flag");
+assert(!Object.prototype.hasOwnProperty.call(v7Divergent.purchases[2], "actualRefundYen"), "v7 import does not add an actual refund");
+
+const v1Imported = API.parseImport(JSON.stringify([v1Record]));
+assert(v1Imported.ok, "legacy array backup still imports");
+assert(!Object.prototype.hasOwnProperty.call(v1Imported.purchases[0], "actualRefundYen"), "legacy backup does not gain an actual refund");
+eq(v1Imported.purchases[0].status, "not_registered", "legacy status is kept");
+eq(v1Imported.purchases[0].registered, false, "legacy registered flag is kept");
+
+const unknownShop = { shop: "Random shop", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card", status: "registered", registered: true };
+const mixed = API.computeTotals([
+  { shop: "UNIQLO Shibuya", amount: 11000, tax: 1000, operator: "J-TaxRefund", refundMethod: "card", status: "registered", registered: true },
+  unknownShop
+]);
+eq(mixed.estimate.knownCount, 1, "partial numeric estimate is included");
+eq(mixed.estimate.excludedCount, 1, "unknown fee is excluded from the aggregate");
+eq(mixed.estimate.netMin, 900, "excluded unknown fee is not added as tax or as ¥0");
+assert(mixed.estimate.netMin !== 1900, "unknown fee is not treated as zero");
+eq(mixed.estimate.feeKnowledge, "partial", "a mix of partial and unknown is an incomplete total");
+assert(mixed.estimate.complete === false, "incomplete aggregate is not marked complete");
+
+const donkiCardSum = OP.sumEstimates([{ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "card" }], "card", "kansai");
+const donkiCashSum = OP.sumEstimates([{ shop: "Don Quijote", amount: 11000, tax: 1000, operator: "Don Quijote/PPIH", refundMethod: "cash" }], "cash", "kansai");
+eq(donkiCardSum.feeKnowledge, "known", "stated card fee aggregate is known");
+eq(donkiCashSum.feeKnowledge, "unknown", "unconfirmed cash aggregate has no numeric total");
+assert(donkiCashSum.netMin == null, "cash aggregate does not become ¥0 when the network fee is unknown");
+assert(OP.comparisonComplete(donkiCardSum, donkiCashSum) === false, "card versus cash is not a complete comparison when cash is unknown");
+
+const uniqloCardSum = OP.sumEstimates([uniqlo], "card", "kansai");
+const uniqloCashSum = OP.sumEstimates([uniqlo], "cash", "kansai");
+eq(uniqloCardSum.feeKnowledge, "partial", "approximate card fee aggregate is partial");
+eq(uniqloCashSum.feeKnowledge, "partial", "cash with an unstated bound stays partial");
+assert(OP.comparisonComplete(uniqloCardSum, uniqloCashSum) === false, "partial fees are not a complete card-versus-cash comparison");
+assert(OP.comparisonComplete(donkiCardSum, donkiCardSum) === true, "two fully stated sides can be compared");
+
+const ocean = OP.estimateNetRefund({ shop: "Ocean Shop", amount: 11000, tax: 1000, operator: "Ocean", refundMethod: "card" });
+eq(ocean.feeKnowledge, "partial", "Ocean's unstated withdrawal fee keeps the estimate partial");
+assert(ocean.netMin != null && ocean.netMin < 1000, "the stated Ocean range is still shown");
+assert(/未|unstated|not stated|not estimated/i.test((ocean.notes || []).map((n) => n.zh + " " + n.en).join(" ")), "Ocean notes say the extra fee is not stated");
+
+I18N.setLang("zh");
+assert(I18N.t("stat.grossTax").includes("毛額"), "Chinese gross-tax label");
+assert(I18N.t("stat.confirmedActual").includes("實收"), "Chinese confirmed-actual label");
+assert(I18N.t("stat.notRecorded").includes("未記錄"), "Chinese not-recorded label");
+assert(I18N.t("compare.incomplete").includes("唔係完整"), "Chinese comparison disclosure");
+assert(I18N.t("est.notZero").includes("¥0"), "Chinese unknown-fee disclosure");
+assert(I18N.t("est.knowledgeUnknown").includes("未確認"), "Chinese unknown-fee label uses 未確認");
+I18N.setLang("en");
+assert(/gross tax/i.test(I18N.t("stat.grossTax")), "English gross-tax label");
+assert(/confirmed actual/i.test(I18N.t("stat.confirmedActual")), "English confirmed-actual label");
+eq(I18N.t("stat.notRecorded"), "Not recorded", "English not-recorded label");
+assert(/not a complete/i.test(I18N.t("compare.incomplete")), "English comparison disclosure");
+assert(/not treated as ¥0/i.test(I18N.t("est.notZero")), "English unknown-fee disclosure");
+assert(/unconfirmed/i.test(I18N.t("est.knowledgeUnknown")), "English unknown-fee label");
+["stat.grossTax", "stat.estimatedNet", "stat.confirmedActual", "stat.notRecorded", "stat.actualNote", "stat.estimateExcluded", "stat.estimatePartial", "compare.incomplete", "est.notZero", "est.knowledgeKnown", "est.knowledgePartial", "est.knowledgeUnknown", "purchase.grossTax", "purchase.actualNone", "form.statusHelp", "form.estimateActual"].forEach((key) => {
+  assert(I18N.STRINGS.zh[key] && I18N.STRINGS.en[key], "both languages have " + key);
+  assert(I18N.STRINGS.zh[key] !== I18N.STRINGS.en[key], key + " is translated");
+});
+I18N.setLang("zh");
+
+installMemoryStorage({
+  [API.STORAGE_KEY]: JSON.stringify({
+    version: 2,
+    purchases: [Object.assign({}, divergent, { shop: "Stored Mart" })],
+    departureDate: "",
+    airport: "",
+    checks: {},
+    groupBy: "date"
+  })
+});
+const storedBefore = globalThis.localStorage.getItem(API.STORAGE_KEY);
+const loadedDivergent = API.loadStore();
+eq(loadedDivergent.store.purchases[0].status, "customs_done", "stored status survives load");
+eq(loadedDivergent.store.purchases[0].registered, false, "stored registered flag survives load");
+assert(!Object.prototype.hasOwnProperty.call(loadedDivergent.store.purchases[0], "actualRefundYen"), "load does not add actualRefundYen");
+eq(globalThis.localStorage.getItem(API.STORAGE_KEY), storedBefore, "opening the app does not rewrite the stored record");
 
 console.log("\n=== Recovery, import safety, rollback ===\n");
 
@@ -1129,6 +1302,13 @@ try {
 
   const spent = await page.locator(".stat-card").first().innerText();
   assert(spent.includes("16,400") || spent.includes("16400"), "total spent 16400: " + spent.replace(/\s+/g, " "));
+  const totalsText = await page.locator("#totals-section").innerText();
+  assert(totalsText.includes("稅額（毛額）"), "totals label gross tax: " + totalsText.replace(/\s+/g, " "));
+  assert(totalsText.includes("估計淨退稅"), "totals label estimated net");
+  assert(totalsText.includes("已確認實收"), "totals label confirmed actual");
+  assert(totalsText.includes("未記錄"), "confirmed actual is not recorded");
+  eq(await page.locator("#compare-card").getAttribute("data-comparison"), "incomplete", "card versus cash is not a complete comparison");
+  assert(totalsText.includes("唔係完整"), "Chinese disclosure says the comparison is incomplete");
 
   const deadlineText = await page.locator("#deadline-list").innerText();
   assert(deadlineText.includes("Uniqlo"), "deadlines include Uniqlo customs");
@@ -1304,6 +1484,11 @@ try {
 
   await page.click("#tab-purchases");
   await page.waitForSelector("#view-purchases:not([hidden])");
+  const enTotals = await page.locator("#totals-section").innerText();
+  assert(/gross tax/i.test(enTotals), "English totals say gross tax");
+  assert(/confirmed actual/i.test(enTotals), "English totals say confirmed actual");
+  assert(/not recorded/i.test(enTotals), "English confirmed actual is not recorded");
+  assert(/not a complete/i.test(enTotals), "English comparison is not described as complete");
   const enBadge = (await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-badge").innerText()).trim();
   assert(/estimate/i.test(enBadge) && enBadge.includes("¥900"), "English card badge is ¥900 Estimate: " + enBadge);
   assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(enBadge), "English card badge is short: " + enBadge);

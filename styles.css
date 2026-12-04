@@ -373,6 +373,8 @@ button { cursor: pointer; }
   padding: 4px 0;
 }
 
+#totals-note { margin: 8px 0 0; }
+
 .compare-note, .field-help, .airport-note, .scan-help, .footer-note, .op-disclaimer-en {
   font-size: 12px;
   color: var(--secondary);
