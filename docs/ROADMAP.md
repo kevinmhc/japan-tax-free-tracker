@@ -85,7 +85,7 @@ Full feasibility, complexity, dependencies, migration risks, implementation appr
 | JTF-27 | Privacy-conscious analytics |
 | JTF-28 | Willingness-to-pay research |
 
-**Sequencing notes:** JTF-25 is the appropriate home for a commercial terms of use and estimate liability language; JTF-8 can tighten in-app copy earlier, but is not a legal policy. JTF-27 implies network I/O and possibly a backend, which would need a design that does not silently abandon local-first (**DEC-004** approved). Treat JTF-27 as requiring a technical design review before any implementation, not as a small script tag. JTF-26 should target Hong Kong and Taiwan travellers. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2.
+**Sequencing notes:** JTF-25 is the appropriate home for a commercial terms of use and estimate liability language; JTF-8 can tighten in-app copy earlier, but is not a legal policy. JTF-27 implies network I/O and possibly a backend, which would need a design that does not silently abandon local-first (**DEC-004** approved). Treat JTF-27 as requiring a technical design review before any implementation, not as a small script tag. JTF-26 should target Hong Kong and Taiwan travellers. Public GitHub Pages is not a commercial SLA; commercial hosting is Phase 2. On 2026-12-04 the Founder approved Cloudflare Pages Free as the HTTPS staging origin only (**INFRA-001**). That does not move production off GitHub Pages and it is not the Phase 2 commercial host.
 
 ---
 

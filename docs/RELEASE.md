@@ -47,6 +47,25 @@ Do not change safe-area CSS as part of unrelated work. The Playwright `html.simu
 
 After any UI, padding, or chrome change, confirm the Home Screen standalone app on an **iPhone 18 Pro** (or the current equivalent iPhone Pro with a Dynamic Island / status-bar inset): the settings gear, the first content, and the tab bar stay clear of the inset, in portrait and in landscape.
 
+## Staging and production (INFRA-001)
+
+Founder-approved on 2026-12-04. Production is still GitHub Pages from `main` at https://kevinmhc.github.io/japan-tax-free-tracker/ and stays at `?v=6` until a separate release approval. Do not change GitHub Pages settings. Do not deploy this branch there.
+
+Staging is a different origin on **Cloudflare Pages Free** (`*.pages.dev`). Its saved records are not the live site’s records. Founder checks use that HTTPS preview, with synthetic shops only. The LAN `http://` preview may block the iPhone camera; it is for developers, not the Founder acceptance path. URLs are filled in after the Cloudflare project exists. No API tokens belong in this repository.
+
+**Build (Cloudflare only)**
+
+- Root directory: repository root
+- Build command: `node staging/build.mjs`
+- Build output directory: `staging/dist`
+- Preview deployments: on
+- Pages Functions: off. Do not add a `functions/` directory.
+- The build copies the static site and injects `staging-uat.js` into **that output folder only**. It refuses to write over the repository root.
+
+**Do not merge `staging/` onto production `main`.** GitHub Pages serves the repository root. If `staging/uat.js`, `staging/build.mjs`, or `staging/dist` is published there, the staging controls sit on the production origin even though the script then refuses to write keys on `github.io`. Exclude `staging/` from any commit or upload that updates the live site. The root `index.html` must not gain a `staging-uat.js` script tag.
+
+How the Founder provisions the project, and the phone steps, are in [INFRA-001 staging setup](./INFRA-001-STAGING.md) and [Founder UAT](./BATCH-A-FOUNDER-UAT.md).
+
 ## Upload / deploy (only after a separate Founder release approval)
 
 Not authorised for Batch A. When a later release is approved, the real path today is still a signed-in browser upload on github.com into a commit on `main`:

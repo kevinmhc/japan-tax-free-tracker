@@ -129,3 +129,24 @@ GOV-001, Founder Acceptance of JTF-5, Founder approval of the DEC-010 minimum fr
 
 After the documentation update above, the Founder approved implementation of Sprint 1 Batch A (**JTF-10** and **JTF-11** only), including the four mandatory amendments and five open-point decisions in the PM Final Review dated 2026-12-03. That approval covers development on a branch other than `main`. It does **not** approve a merge to `main`, a production deploy, or a change to the live GitHub Pages site, which stays at cache-bust `?v=6` until a separate Founder release approval.
 
+---
+
+## INFRA-001 — HTTPS staging (Founder-approved 2026-12-04)
+
+**Status:** Approved for staging only. This is not a production release and it does not change GitHub Pages.
+
+The Founder approved **Cloudflare Pages Free** as the standard HTTPS staging environment.
+
+| Point | Decision |
+|---|---|
+| Date | 2026-12-04 |
+| Cost | Zero. Free plan only. No paid Cloudflare services. |
+| Production | Unchanged: GitHub Pages from `main` at https://kevinmhc.github.io/japan-tax-free-tracker/, cache-bust `?v=6`, until a separate release approval. |
+| Staging origin | A separate `*.pages.dev` host. Its `localStorage` is not the production site’s storage. |
+| Data | Synthetic data only on staging. |
+| Out of scope | Pages Functions, a backend, accounts, sync, a service worker, and any change to GitHub Pages settings. |
+
+Staging-only UAT controls are added by `node staging/build.mjs` into `staging/dist`. The repository root `index.html` does not reference them. A merge that publishes `staging/` or that build output on GitHub Pages would put those controls on the production origin, so that path is excluded from production merges. The script writes purchase keys only when the hostname ends with `.pages.dev` and is not `kevinmhc.github.io`.
+
+Live staging URLs are filled in after the Founder authorises the Cloudflare account and the project is created. This log does not contain passwords or API tokens. Backend architecture (DEC-004 / the “not decided” row above) is unchanged: staging is still a static site.
+

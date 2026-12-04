@@ -1,3 +1,5 @@
 # Local test output. Source tests under tests/ are tracked.
 tests/artifacts/
 node_modules/
+# Cloudflare Pages build output. Not part of the GitHub Pages site.
+staging/dist/

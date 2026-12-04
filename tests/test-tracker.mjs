@@ -10,10 +10,12 @@
  */
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { readFileSync, statSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { extname, join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 
 const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -679,6 +681,33 @@ assert(I18N.t("recovery.honest").includes("先改"), "Chinese copy says restore 
 I18N.setLang("en");
 assert(!/icloud|google drive|dropbox/i.test(I18N.t("recovery.honest") + I18N.t("backup.honest")), "honesty copy does not name a cloud drive");
 I18N.setLang("zh");
+
+console.log("\n=== Staging host guard ===\n");
+
+const STAGING = require(join(SITE_ROOT, "staging", "uat.js"));
+assert(STAGING.stagingHostAllowed("japan-tax-free-tracker.pages.dev") === true, "pages.dev project host is allowed");
+assert(STAGING.stagingHostAllowed("a1b2c3d4.japan-tax-free-tracker.pages.dev") === true, "pages.dev preview host is allowed");
+assert(STAGING.stagingHostAllowed("kevinmhc.github.io") === false, "production github.io host is refused");
+assert(STAGING.stagingHostAllowed("kevinmhc.github.io.") === false, "github.io host with a trailing dot is refused");
+assert(STAGING.stagingHostAllowed("other.github.io") === false, "other github.io hosts are refused");
+assert(STAGING.stagingHostAllowed("localhost") === false, "localhost is refused");
+assert(STAGING.stagingHostAllowed("127.0.0.1") === false, "loopback is refused");
+assert(STAGING.stagingHostAllowed("pages.dev") === false, "the bare pages.dev host is refused");
+assert(STAGING.stagingHostAllowed("evilpages.dev") === false, "a lookalike that does not end in .pages.dev is refused");
+assert(STAGING.stagingHostAllowed("preview.pages.dev.example.com") === false, "pages.dev must be the host suffix");
+assert(STAGING.stagingHostAllowed("") === false, "an empty hostname is refused");
+const rootIndex = readFileSync(join(SITE_ROOT, "index.html"), "utf8");
+assert(!rootIndex.includes("staging-uat.js") && !rootIndex.includes("staging/uat.js"), "root index.html does not load the staging script");
+const stagingOut = mkdtempSync(join(tmpdir(), "jtf-staging-"));
+const built = spawnSync(process.execPath, ["staging/build.mjs", stagingOut], { cwd: SITE_ROOT, encoding: "utf8" });
+assert(built.status === 0, "staging build exits 0: " + (built.stderr || built.stdout));
+const builtIndex = readFileSync(join(stagingOut, "index.html"), "utf8");
+assert(builtIndex.includes('<script src="staging-uat.js"></script>'), "publish copy injects the staging script");
+assert(existsSync(join(stagingOut, "staging-uat.js")), "publish copy includes the staging script file");
+assert(existsSync(join(stagingOut, "jtr-qr.png")), "publish copy includes the synthetic QR fixture");
+const rootAfterBuild = readFileSync(join(SITE_ROOT, "index.html"), "utf8");
+assert(!rootAfterBuild.includes("staging-uat.js"), "the build does not modify the repository root index.html");
+rmSync(stagingOut, { recursive: true, force: true });
 
 console.log("\n=== Static file checks ===\n");
 
