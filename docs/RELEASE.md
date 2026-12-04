@@ -4,7 +4,7 @@
 **Applies to:** Japan Tax-Free Tracker (static site; the repository root is the published site)  
 **Status:** JTF-11 release workflow. This file does not deploy the site.
 
-GitHub Pages production is served from `main`. RELEASE-001 approves this v7 deploy only: the production tree is `?v=7` with no `staging/` directory. Do not upload a partial asset set. Further releases still need their own Founder approval. Pull request #1 stays unmerged.
+GitHub Pages production is served from `main` and remains the v7 tree (commit `02fde256e15d93e8b86182be6c802675c2f514df`, `?v=7`, no `staging/` directory) until a separate Founder release approval. RELEASE-001 approved that v7 deploy only. This Batch B branch is not that release: its cache-bust is `?v=8`, it is review-only, and it must not be merged or deployed to GitHub Pages. Do not change GitHub Pages settings. Do not upload a partial asset set. Pull request #1 stays unmerged.
 
 There is no continuous deployment. Public GitHub Pages is not a commercial SLA. A large browser upload has previously returned HTTP 400/422 and dropped files. There is no GitHub Actions workflow in this batch (deferred). The checks below are run locally.
 
@@ -12,8 +12,7 @@ There is no continuous deployment. Public GitHub Pages is not a commercial SLA. 
 
 - Docs-only changes do **not** bump `?v=`.
 - If `styles.css`, `i18n.js`, `operators-data.js`, `jsqr.js`, `app.js`, or HTML behaviour that depends on a cached copy of those files changes, bump `?v=N` to the next integer on **every** one of those references in `index.html` in the same change. Update the README and `tests/test-tracker.mjs` (`EXPECTED_ASSET_VERSION`) to the same token.
-- Do not deploy a commit where those tokens disagree. The Batch A development branch release candidate uses `?v=7` on every cache-busted reference together.
-- This production tree uses `?v=7` on every cache-busted reference together. Rollback restores `5b1b4af` (`?v=6`) as a pair.
+- Do not deploy a commit where those tokens disagree. Production `main` uses `?v=7` on every cache-busted reference together. This Batch B branch uses `?v=8` on every cache-busted reference together. Rollback of the live v7 site restores `5b1b4af` (`?v=6`) as a pair. A later v8 release, if approved, would roll back to the v7 pair.
 
 ## Before changing files
 
@@ -63,7 +62,7 @@ Live staging (Direct Upload, 2026-12-04). Git is not connected, so there is no a
 
 Project `japan-tax-free-tracker-staging` (`13f45b1e-a5d5-43cb-be72-2a1563f693cd`). Deployment `47a1e3c4-cca7-42fa-84a9-c22bd4375c97` is “production” of that Pages project only, built from commit `ab5c31855071a628d9b54db4db5b330e3000302d`. Git-connected create failed (HTTP 401, code 8000011). Functions are off. Do not auto-deploy `main` with the build command below until Git is connected carefully: `main` does not currently contain `staging/build.mjs`.
 
-**PROCESS-001 / RELEASE-001.** PROCESS-001 does not authorise Batch B and does not relax these controls. RELEASE-001 is Approved only for the v7 tree that excludes `staging/`. Further production changes still need their own Founder approval. Founder UAT for this deploy already passed on the staging URL above.
+**PROCESS-001 / RELEASE-001.** PROCESS-001 does not by itself authorise a production release. RELEASE-001 is Approved only for the v7 tree that excludes `staging/`. On 2026-12-04 the Founder authorised Batch B implementation (JTF-6, JTF-7, JTF-8) on a branch. That authorisation does not publish `?v=8` and does not change these release controls. Further production changes still need their own Founder approval. Founder UAT for the v7 deploy already passed on the staging URL above. The parent may Direct Upload a new `staging/dist` from this branch to the existing staging project; that upload is not GitHub Pages production.
 
 **Build (Cloudflare only)**
 

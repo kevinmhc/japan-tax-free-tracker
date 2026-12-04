@@ -16,7 +16,7 @@
 - **Initial customer markets:** Hong Kong and Taiwan (DEC-001). Localisation work for those markets is Sprint 2 (JTF-16), not Sprint 1.
 - All future sprint items remain **PROVISIONAL** until scoped and approved. Ticket identifiers JTF-5 through JTF-28 are the Product Manager’s IDs; see the decision log for a historical ID collision on JTF-5 and JTF-6.
 - Do not implement additional country modules, paid features, or a major architecture refactor under this roadmap without a further approval.
-- Operating principles DEC-004–DEC-010 are approved (GOV-001). The DEC-010 minimum free-feature list is Founder-approved (2026-12-03); this does not pull JTF-19 or other unstarted work into Sprint 1. Engineering must still not start Sprint 1 implementation until a **final Sprint 1 implementation approval**.
+- Operating principles DEC-004–DEC-010 are approved (GOV-001). The DEC-010 minimum free-feature list is Founder-approved (2026-12-03); this does not pull JTF-19 or other unstarted work into Sprint 1. On 2026-12-04 the Founder authorised Batch B (JTF-6, JTF-7, JTF-8) on a branch. Production stays v7 until a separate release approval. Target cache-bust is `?v=8`.
 - **Batch A (JTF-10, JTF-11) status (2026-12-03):** the Product Manager accepted the objectives and proposed scope in principle, with these requirements: no silent data loss or destructive recovery; preserve existing records and legacy backup compatibility; failed imports must not overwrite existing records; recovery must remain local-first; establish repeatable regression tests; include the verified iPhone standalone safe-area scenario; use synthetic test data; rollback must preserve user data compatibility, not merely application code; no unnecessary architectural refactoring. The existing Batch A plan remains under final Product Manager review and still awaits Founder implementation approval. No application changes or production deployment are authorised.
 
 ---
@@ -28,9 +28,9 @@
 | ID | Item | Engineering note |
 |---|---|---|
 | JTF-5 | Device verification | **Passed / Closed** (2026-12-03). The Founder verified the live `?v=6` safe-area fix on an iPhone 18 Pro in Home Screen standalone mode; no top-area obstruction or display issue was observed. No further safe-area implementation is required. Retain this scenario in JTF-11 regression testing. |
-| JTF-6 | Refund amount integrity | New product work (not the historical DISCOVERY-001 handoff). Scope must be agreed before implementation; see the assessment. |
-| JTF-7 | Transaction status consistency | Addresses the overlapping `registered` flag and `status` field. |
-| JTF-8 | Estimate transparency | Tighten honesty of 估計 / Estimate; do not present estimates as guarantees. |
+| JTF-6 | Refund amount integrity | Implemented on the Batch B branch (2026-12-04), not released. Gross tax, estimated net, and confirmed actual are separate. Not the historical DISCOVERY-001 handoff, and not JTF-19. |
+| JTF-7 | Transaction status consistency | Implemented on the Batch B branch (2026-12-04), not released. `status` drives checklist and deadlines. Stored disagreements are not rewritten on upgrade. |
+| JTF-8 | Estimate transparency | Implemented on the Batch B branch (2026-12-04), not released. Known, partial, and unknown fees stay distinct. Estimates are not guarantees. |
 | JTF-9 | Operator data governance | Process and product rules for sourced, dated, non-invented operator data. |
 | JTF-10 | Data loss protection | On-device; must remain compatible with existing JSON backups (**DEC-006** approved). On 2026-12-03 the Product Manager accepted the objectives and proposed scope in principle. Batch A plan written; still awaiting final Product Manager review and Founder implementation approval. Once implemented, local data recovery is part of the DEC-010 minimum free-feature guarantee. |
 | JTF-11 | Testing and release workflow | Must describe the real deploy constraint (no CI today; GitHub connector cannot push). Include the JTF-5 iPhone 18 Pro Home Screen safe-area scenario in regression testing. On 2026-12-03 the Product Manager accepted the objectives and proposed scope in principle. Batch A plan written; still awaiting final Product Manager review and Founder implementation approval. |
@@ -115,7 +115,7 @@ Cloud synchronisation would end the current “data never leaves the device” m
 
 ## What this roadmap does not authorise
 
-- Starting Sprint 1 implementation, or deploying a production change, on the strength of GOV-001, JTF-5 acceptance, the DEC-010 list approval, the DEC-008 clarification, or the Product Manager’s in-principle acceptance of Batch A scope. Those updates are not a coding go-ahead. Await a final Sprint 1 implementation approval.
+- Deploying a production change on the strength of GOV-001, JTF-5 acceptance, the DEC-010 list approval, the DEC-008 clarification, PROCESS-001, or the Batch B implementation authorisation. Batch B (JTF-6, JTF-7, JTF-8) is authorised on a branch as of 2026-12-04. Production stays v7 until a separate Founder release approval. JTF-9, JTF-19, and later tickets are not started.
 - Implementing country modules, a global framework refactor, native wrappers, monetisation infrastructure, or paid features “ahead of the roadmap”.
 - Inventing operator fees or treating estimates as payouts in order to occupy the “Save Money” pillar.
 - Collecting passport, card or bank credentials, or adding in-app operator registration (DEC-007, DEC-008).

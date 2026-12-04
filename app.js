@@ -7,6 +7,7 @@
   "use strict";
 
   var STORAGE_KEY = "japan-tax-free-purchases-v1";
+  /* Stay on schema 2. actualRefundYen is optional and stays empty unless a backup already has it. */
   var SCHEMA_VERSION = 2;
   var CUSTOMS_DAYS = 90;
   var SOON_DAYS = 14;
@@ -247,6 +248,22 @@
     return "card";
   }
 
+  /** A confirmed actual refund is only a number already stored. Never invent one. */
+  function normalizeActualRefund(raw) {
+    if (raw === "" || raw === null || raw === undefined || typeof raw === "boolean") return null;
+    var n = typeof raw === "number" ? raw : Number(String(raw).replace(/,/g, ""));
+    if (!Number.isFinite(n) || n < 0) return null;
+    return Math.round(n);
+  }
+
+  function needsRegistration(p) {
+    return !!(p && p.status === "not_registered");
+  }
+
+  function registeredForStatus(status) {
+    return status !== "not_registered";
+  }
+
   function normalizePurchase(raw, strict) {
     if (!raw || typeof raw !== "object") return null;
     var shop = raw.shop != null ? String(raw.shop).trim() : "";
@@ -264,6 +281,7 @@
     var scannedUrl = raw.scannedUrl != null ? String(raw.scannedUrl).trim() : "";
     var refundMethod = normalizeRefundMethod(raw.refundMethod);
     var feePercent = normalizeFeePercent(raw.feePercent);
+    var actualRefundYen = normalizeActualRefund(raw.actualRefundYen);
 
     var validStatus = false;
     for (var i = 0; i < STATUSES.length; i++) {
@@ -282,7 +300,7 @@
     if (scannedUrl.length > 500) scannedUrl = scannedUrl.slice(0, 500);
     if (trip.length > 80) trip = trip.slice(0, 80);
 
-    return {
+    var purchase = {
       id: id,
       shop: shop,
       date: date,
@@ -299,6 +317,24 @@
       refundMethod: refundMethod,
       feePercent: feePercent
     };
+    if (actualRefundYen !== null) purchase.actualRefundYen = actualRefundYen;
+    return purchase;
+  }
+
+  /** Editor save only. Import and load keep a stored registered flag as it is. */
+  function purchaseFromEditor(raw) {
+    var copy = {};
+    var key;
+    if (raw && typeof raw === "object") {
+      for (key in raw) {
+        if (Object.prototype.hasOwnProperty.call(raw, key)) copy[key] = raw[key];
+      }
+    }
+    var status = copy.status != null ? String(copy.status).trim() : "not_registered";
+    copy.status = status;
+    copy.registered = registeredForStatus(status);
+    if (normalizeActualRefund(copy.actualRefundYen) === null) delete copy.actualRefundYen;
+    return normalizePurchase(copy, true);
   }
 
   var LAST_GOOD_KEY = "japan-tax-free-purchases-v1-last-good";
@@ -839,10 +875,12 @@
 
   function estimateNotes(est) {
     var parts = [];
-    if (!est || !est.known || est.netMin == null) {
+    if (!est || est.feeKnowledge === "unknown" || !est.known || est.netMin == null) {
       parts.push(t("est.unknown"));
-    } else if (est.partial || est.approx) {
+      parts.push(t("est.notZero"));
+    } else if (est.feeKnowledge === "partial" || est.partial || est.approx) {
       parts.push(t("est.partialNote"));
+      parts.push(t("est.notZero"));
     }
     var notes = (est && est.notes) || [];
     var i, line;
@@ -863,23 +901,26 @@
     );
   }
 
-  function computeTotals(purchases) {
+  function computeTotals(purchases, airport) {
     var totalSpent = 0;
     var totalTax = 0;
-    var taxRefunded = 0;
-    var taxPending = 0;
+    var confirmedSum = 0;
+    var confirmedCount = 0;
     var byStatus = {};
     var byOperator = {};
     var i, p, key;
+    var list = purchases || [];
 
     for (i = 0; i < STATUSES.length; i++) byStatus[STATUSES[i].value] = 0;
 
-    for (i = 0; i < purchases.length; i++) {
-      p = purchases[i];
+    for (i = 0; i < list.length; i++) {
+      p = list[i];
       totalSpent += p.amount;
       totalTax += p.tax;
-      if (p.status === "refund_received") taxRefunded += p.tax;
-      else taxPending += p.tax;
+      if (normalizeActualRefund(p.actualRefundYen) !== null) {
+        confirmedSum += p.actualRefundYen;
+        confirmedCount += 1;
+      }
       byStatus[p.status] = (byStatus[p.status] || 0) + 1;
       key = operatorDisplay(p);
       if (!byOperator[key]) byOperator[key] = { count: 0, tax: 0, spent: 0 };
@@ -888,12 +929,18 @@
       byOperator[key].spent += p.amount;
     }
 
+    var api = operatorsApi();
+    var estimate = api.sumEstimates ? api.sumEstimates(list, null, airport || "") : null;
+
     return {
-      count: purchases.length,
+      count: list.length,
       totalSpent: totalSpent,
       totalTax: totalTax,
-      taxRefunded: taxRefunded,
-      taxPending: taxPending,
+      grossTax: totalTax,
+      confirmedActual: confirmedCount ? confirmedSum : null,
+      confirmedCount: confirmedCount,
+      unrecordedCount: list.length - confirmedCount,
+      estimate: estimate,
       byStatus: byStatus,
       byOperator: byOperator
     };
@@ -918,7 +965,7 @@
           tone: deadlineTone(days)
         });
       }
-      if (p.operatorDeadline && p.status !== "refund_received" && !p.registered) {
+      if (p.operatorDeadline && needsRegistration(p)) {
         days = daysUntil(p.operatorDeadline, now);
         items.push({
           id: p.id,
@@ -987,6 +1034,9 @@
     computeTotals: computeTotals,
     upcomingDeadlines: upcomingDeadlines,
     normalizePurchase: normalizePurchase,
+    purchaseFromEditor: purchaseFromEditor,
+    needsRegistration: needsRegistration,
+    registeredForStatus: registeredForStatus,
     exportPayload: exportPayload,
     parseImport: parseImport,
     groupPurchases: groupPurchases,
@@ -1050,6 +1100,7 @@
     el.deadlineSection = $("deadlines-section");
     el.deadlineList = $("deadline-list");
     el.totalsGrid = $("totals-grid");
+    el.totalsNote = $("totals-note");
     el.compareCard = $("compare-card");
     el.statusCounts = $("status-counts");
     el.operatorTotals = $("operator-totals");
@@ -1239,7 +1290,7 @@
 
   function render() {
     var list = purchasesSorted();
-    var totals = computeTotals(list);
+    var totals = computeTotals(list, state.store.airport || "");
     renderDeadlines(upcomingDeadlines(list));
     renderTotals(totals, list);
     renderPurchases(list);
@@ -1280,29 +1331,58 @@
     }).join("");
   }
 
+  function formatAggregateEstimate(sum) {
+    if (!sum || !sum.knownCount || sum.netMin == null) return t("est.knowledgeUnknown");
+    return formatYenRange(sum.netMin, sum.netMax) + " " + t("est.estimate");
+  }
+
+  function formatConfirmedActual(totals) {
+    if (!totals || !totals.confirmedCount || totals.confirmedActual == null) return t("stat.notRecorded");
+    return formatYen(totals.confirmedActual);
+  }
+
+  function totalsNoteText(totals) {
+    var lines = [t("stat.actualNote")];
+    var est = totals && totals.estimate;
+    if (!est || !est.knownCount) lines.push(t("stat.estimateUnknown"));
+    else {
+      if (est.unknownCount) lines.push(t("stat.estimateExcluded", { n: String(est.unknownCount) }));
+      if (est.partialCount) lines.push(t("stat.estimatePartial"));
+    }
+    if (totals && totals.confirmedCount && totals.unrecordedCount) {
+      lines.push(t("stat.actualExcluded", { n: String(totals.unrecordedCount) }));
+    }
+    return lines.join(" ");
+  }
+
   function renderTotals(totals, list) {
     if (!el.totalsGrid) return;
     el.totalsGrid.innerHTML =
       statCard(t("stat.spent"), formatYen(totals.totalSpent)) +
-      statCard(t("stat.tax"), formatYen(totals.totalTax)) +
-      statCard(t("stat.pending"), formatYen(totals.taxPending)) +
-      statCard(t("stat.received"), formatYen(totals.taxRefunded));
+      statCard(t("stat.grossTax"), formatYen(totals.grossTax)) +
+      statCard(t("stat.estimatedNet"), formatAggregateEstimate(totals.estimate)) +
+      statCard(t("stat.confirmedActual"), formatConfirmedActual(totals));
+    if (el.totalsNote) el.totalsNote.textContent = totalsNoteText(totals);
 
     var api = operatorsApi();
     var airport = state.store.airport || "";
     var cardSum = api.sumEstimates ? api.sumEstimates(list, "card", airport) : null;
     var cashSum = api.sumEstimates ? api.sumEstimates(list, "cash", airport) : null;
     if (el.compareCard) {
-      if (!list.length || !cardSum) {
+      if (!list.length || !cardSum || !cashSum) {
         el.compareCard.hidden = true;
         el.compareCard.innerHTML = "";
+        el.compareCard.removeAttribute("data-comparison");
       } else {
+        var complete = api.comparisonComplete ? api.comparisonComplete(cardSum, cashSum) : false;
         el.compareCard.hidden = false;
+        el.compareCard.setAttribute("data-comparison", complete ? "complete" : "incomplete");
         el.compareCard.innerHTML =
           "<h3>" + escapeHtml(t("compare.title")) + "</h3>" +
-          '<div class="compare-row"><span>' + escapeHtml(t("compare.card")) + '</span><strong class="est-badge">' +
+          (complete ? "" : '<p class="compare-note">' + escapeHtml(t("compare.incomplete")) + "</p>") +
+          '<div class="compare-row" data-fee-knowledge="' + escapeHtml(cardSum.feeKnowledge || "unknown") + '"><span>' + escapeHtml(t("compare.card")) + '</span><strong class="est-badge">' +
           escapeHtml(summarizeSum(cardSum)) + "</strong></div>" +
-          '<div class="compare-row"><span>' + escapeHtml(t("compare.cash")) + '</span><strong class="est-badge">' +
+          '<div class="compare-row" data-fee-knowledge="' + escapeHtml(cashSum.feeKnowledge || "unknown") + '"><span>' + escapeHtml(t("compare.cash")) + '</span><strong class="est-badge">' +
           escapeHtml(summarizeSum(cashSum)) + "</strong></div>" +
           ((summarizeSumNotes(cardSum) || summarizeSumNotes(cashSum))
             ? '<details class="est-details"><summary>' + escapeHtml(t("est.details")) + "</summary>" +
@@ -1330,17 +1410,26 @@
   }
 
   function summarizeSum(sum) {
-    if (!sum) return "—";
-    if (!sum.knownCount) return t("est.estimate");
+    if (!sum || !sum.knownCount || sum.netMin == null) return t("est.estimate");
     return formatYenRange(sum.netMin, sum.netMax) + " " + t("est.estimate");
   }
 
   function summarizeSumNotes(sum) {
     var parts = [];
     if (!sum) return "";
-    if (!sum.knownCount || sum.unknownCount) parts.push(t("est.unknown"));
-    else if (sum.partial || sum.approx) parts.push(t("est.partialNote"));
-    if (sum.unknownCount) parts.push(t("est.unknownCount", { n: String(sum.unknownCount) }));
+    if (!sum.knownCount) {
+      parts.push(t("est.unknown"));
+      parts.push(t("est.notZero"));
+    } else {
+      if (sum.unknownCount) {
+        parts.push(t("est.unknownCount", { n: String(sum.unknownCount) }));
+        parts.push(t("est.notZero"));
+      }
+      if (sum.partialCount || sum.partial || sum.approx) {
+        parts.push(t("est.partialNote"));
+        parts.push(t("est.notZero"));
+      }
+    }
     return parts.join(" ");
   }
 
@@ -1354,7 +1443,7 @@
     var groups = groupPurchases(list, state.store.groupBy || "date");
     el.purchaseList.innerHTML = groups.map(function (g) {
       var nets = g.purchases.map(function (p) { return estimateFor(p); });
-      var known = nets.filter(function (e) { return e.known && e.netMin != null; });
+      var known = nets.filter(function (e) { return e.known && e.netMin != null && e.feeKnowledge !== "unknown"; });
       var netLabel = t("est.estimate");
       var groupNotes = [];
       if (known.length) {
@@ -1364,10 +1453,17 @@
           max += known[i].netMax;
         }
         netLabel = formatYenRange(min, max) + " " + t("est.estimate");
-        if (known.length !== nets.length) groupNotes.push(t("est.unknown"));
-        if (known.some(function (e) { return e.partial || e.approx; })) groupNotes.push(t("est.partialNote"));
+        if (known.length !== nets.length) {
+          groupNotes.push(t("est.unknownCount", { n: String(nets.length - known.length) }));
+          groupNotes.push(t("est.notZero"));
+        }
+        if (known.some(function (e) { return e.feeKnowledge === "partial" || e.partial || e.approx; })) {
+          groupNotes.push(t("est.partialNote"));
+          groupNotes.push(t("est.notZero"));
+        }
       } else {
         groupNotes.push(t("est.unknown"));
+        groupNotes.push(t("est.notZero"));
       }
       var title = g.title || t("group.noTrip");
       return (
@@ -1410,11 +1506,14 @@
       '<p class="purchase-line">' + escapeHtml(operatorDisplay(p)) + " · " +
       escapeHtml(statusLabel(p.status)) + " · " + escapeHtml(methodLabel(p.refundMethod)) + "</p>" +
       (cashLine ? '<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>" : "") +
-      '<p class="purchase-line">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) +
+      '<p class="purchase-line">' + escapeHtml(t("purchase.grossTax", { tax: formatYen(p.tax) })) +
       " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) })) +
       (p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
-      '<div class="estimate-line"><span class="est-badge">' + escapeHtml(net) + "</span>" +
+      '<div class="estimate-line"><span class="est-label">' + escapeHtml(t("est.label")) + '</span> <span class="est-badge">' + escapeHtml(net) + "</span>" +
       estimateDetailsHtml(est) + "</div>" +
+      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(normalizeActualRefund(p.actualRefundYen) !== null
+        ? t("purchase.actual", { amount: formatYen(p.actualRefundYen) })
+        : t("purchase.actualNone")) + "</p>" +
       (p.scannedUrl ? '<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>" : "") +
       (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
       '<div class="purchase-actions">' +
@@ -1512,7 +1611,9 @@
       return "<p>" + escapeHtml(line) + "</p>";
     }).join("");
     el.estimateBox.innerHTML =
+      '<p class="field-help">' + escapeHtml(t("est.label")) + "</p>" +
       '<p><strong class="est-badge">' + escapeHtml(net) + "</strong></p>" +
+      '<p class="field-help">' + escapeHtml(t("form.estimateActual")) + "</p>" +
       (extra ? '<details class="est-details" open><summary>' + escapeHtml(t("est.details")) + "</summary>" + extra + "</details>" : "");
   }
 
@@ -1559,12 +1660,11 @@
     el.tax.value = purchase ? String(purchase.tax) : "";
     el.operator.value = purchase ? purchase.operator : "";
     el.operatorOther.value = purchase ? (purchase.operatorOther || "") : "";
-    el.registeredYes.checked = !!(purchase && purchase.registered);
-    el.registeredNo.checked = !(purchase && purchase.registered);
     el.operatorDeadline.value = purchase ? (purchase.operatorDeadline || "") : "";
     el.refundMethod.value = purchase ? (purchase.refundMethod || "card") : "card";
     el.feePercent.value = purchase && purchase.feePercent !== "" && purchase.feePercent != null ? String(purchase.feePercent) : "";
     el.status.value = purchase ? purchase.status : "not_registered";
+    syncRegisteredFromStatus();
     el.scannedUrl.value = purchase ? (purchase.scannedUrl || "") : "";
     el.notes.value = purchase ? (purchase.notes || "") : "";
     toggleOtherOperator();
@@ -1582,8 +1682,28 @@
     closeScan();
   }
 
+  function syncRegisteredFromStatus() {
+    if (!el.status || !el.registeredYes || !el.registeredNo) return;
+    var registered = registeredForStatus(el.status.value);
+    el.registeredYes.checked = registered;
+    el.registeredNo.checked = !registered;
+  }
+
+  function onRegisteredChoice() {
+    if (!el.status) return;
+    if (el.registeredYes.checked) {
+      if (el.status.value === "not_registered") el.status.value = "registered";
+    } else if (el.status.value === "registered") {
+      el.status.value = "not_registered";
+    } else if (el.status.value !== "not_registered") {
+      el.registeredYes.checked = true;
+      el.registeredNo.checked = false;
+    }
+  }
+
   function readForm() {
-    return normalizePurchase({
+    var existing = state.editingId ? findPurchase(state.editingId) : null;
+    return purchaseFromEditor({
       id: state.editingId || newId(),
       shop: el.shop.value,
       date: el.date.value,
@@ -1591,15 +1711,15 @@
       tax: el.tax.value,
       operator: el.operator.value,
       operatorOther: el.operatorOther.value,
-      registered: el.registeredYes.checked,
       operatorDeadline: el.operatorDeadline.value,
       status: el.status.value,
       notes: el.notes.value,
       trip: el.trip.value,
       scannedUrl: el.scannedUrl.value,
       refundMethod: el.refundMethod.value,
-      feePercent: el.feePercent.value
-    }, true);
+      feePercent: el.feePercent.value,
+      actualRefundYen: existing ? existing.actualRefundYen : null
+    });
   }
 
   function saveForm(ev) {
@@ -2044,7 +2164,7 @@
     var i, p, meta, nets, supported, atAirport, msg;
     for (i = 0; i < list.length; i++) {
       p = list[i];
-      if (!p.registered && p.status === "not_registered") {
+      if (needsRegistration(p)) {
         items.push({
           id: "unreg:" + p.id,
           title: t("checklist.unreg", { shop: p.shop }),
@@ -2340,6 +2460,9 @@
     el.shop.addEventListener("input", updateEstimateBox);
     el.refundMethod.addEventListener("change", updateEstimateBox);
     el.feePercent.addEventListener("input", updateEstimateBox);
+    if (el.status) el.status.addEventListener("change", syncRegisteredFromStatus);
+    if (el.registeredYes) el.registeredYes.addEventListener("change", onRegisteredChoice);
+    if (el.registeredNo) el.registeredNo.addEventListener("change", onRegisteredChoice);
     el.btnTax10.addEventListener("click", function () { applyTaxHelper(10); });
     el.btnTax8.addEventListener("click", function () { applyTaxHelper(8); });
     el.purchaseList.addEventListener("click", onListClick);
