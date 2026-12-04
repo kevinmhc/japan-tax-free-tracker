@@ -5,6 +5,18 @@
 **PR:** https://github.com/kevinmhc/japan-tax-free-tracker/pull/1 (open, not merged)  
 **Production:** unchanged. `main` and https://kevinmhc.github.io/japan-tax-free-tracker/ stay at `?v=6`. Do not merge this PR and do not deploy.
 
+## Conditional Pass addendum (4 December 2026)
+
+The Product Manager’s acceptance review of RC2 is a **Conditional Pass**. Production release is not authorised. There is **no RC3** unless later verification finds a defect. The v6 check below did not find one.
+
+Documented and verified in this pass:
+
+- `docs/RELEASE.md` rollback now states that `?v=6` does not know `japan-tax-free-purchases-v1-cleanup-pending` and will not show the incomplete-deletion banner, and records what was verified when someone uses v6 anyway.
+- Unit tests and the real v6 page (`tests/fixtures/v6/`, production commit `5b1b4af`) cover opening v6, editing and saving, clear-all, and a replace import while a marker and leftover last-good/corrupt copies are present. After returning to this branch, those leftovers stay quarantined: not offered as a restore, and not copied onto the primary list. No defect. `node tests/test-tracker.mjs --unit` exited 0. `node tests/test-tracker.mjs` exited 0.
+- Founder phone steps, synthetic data only, are in `docs/BATCH-A-FOUNDER-UAT.md`. The live site must not be used. Until an approved HTTPS staging origin exists, the LAN preview is the only non-production path, and plain HTTP may block the camera.
+
+Production stays at `?v=6`.
+
 This note covers the PM hold on RC1. It does not repeat the Batch A plan. RC1 remains `docs/BATCH-A-DELIVERY-REPORT.md`.
 
 ## Fix

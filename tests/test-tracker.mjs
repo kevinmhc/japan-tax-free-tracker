@@ -611,6 +611,60 @@ eq(
 );
 assert(!v6Bytes.includes("CLEANUP_PENDING_KEY"), "v6 app.js has no deletion-marker code");
 assert(v6Bytes.includes("japan-tax-free-purchases-v1"), "v6 app.js uses the same primary key");
+assert(!v6Bytes.includes("removeItem"), "v6 app.js never removes storage keys");
+
+console.log("\n=== v6 use during incomplete deletion ===\n");
+
+function v6WritePrimary(mem, purchases) {
+  mem[API.STORAGE_KEY] = JSON.stringify({
+    version: 2,
+    purchases: purchases,
+    departureDate: "",
+    airport: "",
+    checks: {},
+    groupBy: "date"
+  });
+}
+
+function quarantineSnapshot(mem) {
+  return {
+    last: mem[API.LAST_GOOD_KEY],
+    corrupt: mem[API.CORRUPT_KEY],
+    marker: mem[API.CLEANUP_PENDING_KEY]
+  };
+}
+
+function assertStillQuarantined(mem, before, label) {
+  eq(mem[API.LAST_GOOD_KEY], before.last, label + ": last-good bytes unchanged");
+  eq(mem[API.CORRUPT_KEY], before.corrupt, label + ": corrupt bytes unchanged");
+  eq(mem[API.CLEANUP_PENDING_KEY], before.marker, label + ": cleanup marker unchanged");
+  const loaded = API.loadStore();
+  assert(loaded.recovery.cleanupPending === true, label + ": v7 still sees incomplete deletion");
+  assert(!JSON.stringify(loaded.store).includes("Quarantine Shop"), label + ": v7 primary does not gain the quarantined shop");
+  const refused = API.restoreLastGood();
+  assert(!refused.ok && refused.code === "cleanup-pending", label + ": restore stays refused");
+  assert(API.peekLastGood().code === "cleanup-pending", label + ": last-good is not offered");
+  eq(mem[API.LAST_GOOD_KEY], before.last, label + ": refused restore did not rewrite last-good");
+}
+
+const quarantinePurchase = samplePurchase({ id: "q-shop", shop: "Quarantine Shop", notes: "leftover" });
+const keptPurchase = samplePurchase({ id: "kept", shop: "Kept Shop", notes: "primary" });
+const qMem = installMemoryStorage({
+  [API.STORAGE_KEY]: JSON.stringify(sampleStore([keptPurchase])),
+  [API.LAST_GOOD_KEY]: JSON.stringify(sampleStore([quarantinePurchase])),
+  [API.CORRUPT_KEY]: "{\"quarantine\":true}",
+  [API.CLEANUP_PENDING_KEY]: JSON.stringify({ version: 2, primaryCleared: true, quarantine: ["last-good", "corrupt"] })
+});
+const qBefore = quarantineSnapshot(qMem);
+API.loadStore();
+assertStillQuarantined(qMem, qBefore, "open v7 with marker already set");
+v6WritePrimary(qMem, [samplePurchase({ id: "kept", shop: "Kept Shop", notes: "edited on v6" })]);
+assertStillQuarantined(qMem, qBefore, "v6 save of the primary list");
+v6WritePrimary(qMem, []);
+assertStillQuarantined(qMem, qBefore, "v6 clear-all");
+v6WritePrimary(qMem, [samplePurchase({ id: "imp", shop: "Imported Shop", notes: "from file" })]);
+assertStillQuarantined(qMem, qBefore, "v6 replace import");
+eq(API.loadStore().store.purchases[0].shop, "Imported Shop", "v7 shows the primary list v6 imported");
 
 I18N.setLang("zh");
 assert(I18N.t("import.errorJson").includes("JSON"), "Chinese invalid-JSON error is localised");
@@ -1486,6 +1540,143 @@ try {
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
   await round.context.close();
+
+  const during = await newMobilePage("light");
+  const quarantineStore = {
+    version: 2,
+    purchases: [{
+      id: "q-shop",
+      shop: "Quarantine Shop",
+      date: "2026-11-01",
+      amount: 11000,
+      tax: 1000,
+      operator: "J-TaxRefund",
+      operatorOther: "",
+      registered: false,
+      operatorDeadline: "",
+      status: "not_registered",
+      notes: "leftover",
+      trip: "",
+      scannedUrl: "",
+      refundMethod: "card",
+      feePercent: ""
+    }],
+    departureDate: "",
+    airport: "",
+    checks: {},
+    groupBy: "date"
+  };
+  const keptStore = {
+    version: 2,
+    purchases: [{
+      id: "kept",
+      shop: "Kept Shop",
+      date: "2026-11-02",
+      amount: 11000,
+      tax: 1000,
+      operator: "J-TaxRefund",
+      operatorOther: "",
+      registered: false,
+      operatorDeadline: "",
+      status: "not_registered",
+      notes: "primary",
+      trip: "",
+      scannedUrl: "",
+      refundMethod: "card",
+      feePercent: ""
+    }],
+    departureDate: "",
+    airport: "",
+    checks: {},
+    groupBy: "date"
+  };
+  await during.page.goto(v6PageUrl, { waitUntil: "networkidle" });
+  await during.page.evaluate((keys) => {
+    localStorage.clear();
+    localStorage.setItem(keys.primary, JSON.stringify(keys.kept));
+    localStorage.setItem(keys.last, JSON.stringify(keys.quarantine));
+    localStorage.setItem(keys.corrupt, "{\"quarantine\":true}");
+    localStorage.setItem(keys.marker, JSON.stringify({ version: 2, primaryCleared: true, quarantine: ["last-good", "corrupt"] }));
+  }, {
+    primary: API.STORAGE_KEY,
+    last: API.LAST_GOOD_KEY,
+    corrupt: API.CORRUPT_KEY,
+    marker: API.CLEANUP_PENDING_KEY,
+    kept: keptStore,
+    quarantine: quarantineStore
+  });
+  await during.page.reload({ waitUntil: "networkidle" });
+  const v6View = await during.page.locator("#purchase-list").innerText();
+  assert(v6View.includes("Kept Shop") && !v6View.includes("Quarantine Shop"), "v6 shows the primary list and not the quarantined shop");
+  await editNotes(during.page, "edited on v6");
+  assert((await during.page.locator("#purchase-list").innerText()).includes("edited on v6"), "v6 save keeps the edited primary note");
+  during.page.once("dialog", (dialog) => dialog.accept());
+  await during.page.click("#btn-settings");
+  await during.page.waitForSelector("#view-settings:not([hidden])");
+  await during.page.click("#btn-clear");
+  await during.page.click("#btn-settings-done");
+  await during.page.waitForSelector("#view-purchases:not([hidden])");
+  await during.page.waitForSelector("#empty-state:not([hidden])");
+  eq(await during.page.locator(".purchase-card").count(), 0, "v6 clear empties the primary list");
+  await during.page.click("#btn-settings");
+  await during.page.waitForSelector("#view-settings:not([hidden])");
+  await during.page.setInputFiles("#import-file", {
+    name: "synthetic.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      version: 2,
+      purchases: [{
+        id: "imp",
+        shop: "Imported Shop",
+        date: "2026-11-03",
+        amount: 11000,
+        tax: 1000,
+        operator: "J-TaxRefund",
+        operatorOther: "",
+        registered: false,
+        operatorDeadline: "",
+        status: "not_registered",
+        notes: "from file",
+        trip: "",
+        scannedUrl: "",
+        refundMethod: "card",
+        feePercent: ""
+      }]
+    }))
+  });
+  await during.page.waitForSelector("#import-modal:not([hidden])");
+  during.page.once("dialog", (dialog) => dialog.accept());
+  await during.page.click("#btn-import-replace");
+  await during.page.waitForFunction(() => {
+    const list = document.getElementById("purchase-list");
+    return list && list.textContent.indexOf("Imported Shop") !== -1;
+  });
+  const sideBeforeReturn = await during.page.evaluate((keys) => ({
+    last: localStorage.getItem(keys.last),
+    corrupt: localStorage.getItem(keys.corrupt),
+    marker: localStorage.getItem(keys.marker)
+  }), { last: API.LAST_GOOD_KEY, corrupt: API.CORRUPT_KEY, marker: API.CLEANUP_PENDING_KEY });
+  assert(sideBeforeReturn.last.includes("Quarantine Shop"), "v6 import left the quarantined last-good in place");
+  assert(sideBeforeReturn.corrupt === "{\"quarantine\":true}", "v6 import left the corrupt copy in place");
+  assert(sideBeforeReturn.marker && sideBeforeReturn.marker.includes("primaryCleared"), "v6 import left the cleanup marker in place");
+  await during.page.goto(origin + "/", { waitUntil: "networkidle" });
+  const v7After = await during.page.locator("#purchase-list").innerText();
+  assert(v7After.includes("Imported Shop") && !v7After.includes("Quarantine Shop"), "v7 shows the imported primary list and not the quarantined shop");
+  assert(await during.page.locator("#cleanup-banner").isVisible(), "v7 still shows the incomplete-deletion banner after v6 use");
+  assert(await during.page.locator("#recovery-modal").isHidden(), "v7 does not offer the restore dialog for the quarantined copy");
+  const offer = await during.page.evaluate(() => {
+    const api = window.TaxFreeTracker;
+    return { restore: api.restoreLastGood(), peek: api.peekLastGood() };
+  });
+  assert(offer.restore && offer.restore.ok === false && offer.restore.code === "cleanup-pending", "v7 restore stays refused after v6 edit, clear, and import");
+  assert(offer.peek && offer.peek.code === "cleanup-pending", "v7 does not offer last-good after v6 edit, clear, and import");
+  const sideAfter = await during.page.evaluate((keys) => ({
+    primary: localStorage.getItem(keys.primary),
+    last: localStorage.getItem(keys.last)
+  }), { primary: API.STORAGE_KEY, last: API.LAST_GOOD_KEY });
+  assert(!sideAfter.primary.includes("Quarantine Shop"), "v7 did not copy the quarantined shop onto the primary list");
+  assert(sideAfter.last.includes("Quarantine Shop"), "the quarantined last-good payload is still the leftover copy");
+  await during.context.close();
 
   // Flattened purchases screenshots (light + dark, default Chinese) and gear close-ups
   for (const scheme of ["light", "dark"]) {
