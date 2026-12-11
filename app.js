@@ -7,7 +7,9 @@
   "use strict";
 
   var STORAGE_KEY = "japan-tax-free-purchases-v1";
-  /* Stay on schema 2. actualRefundYen is optional and stays empty unless a backup already has it. */
+  /* Stay on schema 2. Confirmed actual amounts are deferred to JTF-19.
+   * Production v7 drops unknown purchase fields on the next save, so this
+   * build does not store actualRefundYen. */
   var SCHEMA_VERSION = 2;
   var CUSTOMS_DAYS = 90;
   var SOON_DAYS = 14;
@@ -248,14 +250,6 @@
     return "card";
   }
 
-  /** A confirmed actual refund is only a number already stored. Never invent one. */
-  function normalizeActualRefund(raw) {
-    if (raw === "" || raw === null || raw === undefined || typeof raw === "boolean") return null;
-    var n = typeof raw === "number" ? raw : Number(String(raw).replace(/,/g, ""));
-    if (!Number.isFinite(n) || n < 0) return null;
-    return Math.round(n);
-  }
-
   function needsRegistration(p) {
     return !!(p && p.status === "not_registered");
   }
@@ -281,7 +275,6 @@
     var scannedUrl = raw.scannedUrl != null ? String(raw.scannedUrl).trim() : "";
     var refundMethod = normalizeRefundMethod(raw.refundMethod);
     var feePercent = normalizeFeePercent(raw.feePercent);
-    var actualRefundYen = normalizeActualRefund(raw.actualRefundYen);
 
     var validStatus = false;
     for (var i = 0; i < STATUSES.length; i++) {
@@ -317,7 +310,6 @@
       refundMethod: refundMethod,
       feePercent: feePercent
     };
-    if (actualRefundYen !== null) purchase.actualRefundYen = actualRefundYen;
     return purchase;
   }
 
@@ -333,7 +325,7 @@
     var status = copy.status != null ? String(copy.status).trim() : "not_registered";
     copy.status = status;
     copy.registered = registeredForStatus(status);
-    if (normalizeActualRefund(copy.actualRefundYen) === null) delete copy.actualRefundYen;
+    delete copy.actualRefundYen;
     return normalizePurchase(copy, true);
   }
 
@@ -880,7 +872,8 @@
       parts.push(t("est.notZero"));
     } else if (est.feeKnowledge === "partial" || est.partial || est.approx) {
       parts.push(t("est.partialNote"));
-      parts.push(t("est.notZero"));
+      parts.push(t("est.beforeFees"));
+      parts.push(t("est.omittedFee"));
     }
     var notes = (est && est.notes) || [];
     var i, line;
@@ -904,8 +897,6 @@
   function computeTotals(purchases, airport) {
     var totalSpent = 0;
     var totalTax = 0;
-    var confirmedSum = 0;
-    var confirmedCount = 0;
     var byStatus = {};
     var byOperator = {};
     var i, p, key;
@@ -917,10 +908,6 @@
       p = list[i];
       totalSpent += p.amount;
       totalTax += p.tax;
-      if (normalizeActualRefund(p.actualRefundYen) !== null) {
-        confirmedSum += p.actualRefundYen;
-        confirmedCount += 1;
-      }
       byStatus[p.status] = (byStatus[p.status] || 0) + 1;
       key = operatorDisplay(p);
       if (!byOperator[key]) byOperator[key] = { count: 0, tax: 0, spent: 0 };
@@ -937,9 +924,9 @@
       totalSpent: totalSpent,
       totalTax: totalTax,
       grossTax: totalTax,
-      confirmedActual: confirmedCount ? confirmedSum : null,
-      confirmedCount: confirmedCount,
-      unrecordedCount: list.length - confirmedCount,
+      confirmedActual: null,
+      confirmedCount: 0,
+      unrecordedCount: list.length,
       estimate: estimate,
       byStatus: byStatus,
       byOperator: byOperator
@@ -1421,13 +1408,10 @@
       parts.push(t("est.unknown"));
       parts.push(t("est.notZero"));
     } else {
-      if (sum.unknownCount) {
-        parts.push(t("est.unknownCount", { n: String(sum.unknownCount) }));
-        parts.push(t("est.notZero"));
-      }
+      if (sum.unknownCount) parts.push(t("est.excludedTx", { n: String(sum.unknownCount) }));
       if (sum.partialCount || sum.partial || sum.approx) {
-        parts.push(t("est.partialNote"));
-        parts.push(t("est.notZero"));
+        parts.push(t("est.beforeFees"));
+        parts.push(t("est.omittedFee"));
       }
     }
     return parts.join(" ");
@@ -1454,12 +1438,11 @@
         }
         netLabel = formatYenRange(min, max) + " " + t("est.estimate");
         if (known.length !== nets.length) {
-          groupNotes.push(t("est.unknownCount", { n: String(nets.length - known.length) }));
-          groupNotes.push(t("est.notZero"));
+          groupNotes.push(t("est.excludedTx", { n: String(nets.length - known.length) }));
         }
         if (known.some(function (e) { return e.feeKnowledge === "partial" || e.partial || e.approx; })) {
-          groupNotes.push(t("est.partialNote"));
-          groupNotes.push(t("est.notZero"));
+          groupNotes.push(t("est.beforeFees"));
+          groupNotes.push(t("est.omittedFee"));
         }
       } else {
         groupNotes.push(t("est.unknown"));
@@ -1511,9 +1494,7 @@
       (p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
       '<div class="estimate-line"><span class="est-label">' + escapeHtml(t("est.label")) + '</span> <span class="est-badge">' + escapeHtml(net) + "</span>" +
       estimateDetailsHtml(est) + "</div>" +
-      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(normalizeActualRefund(p.actualRefundYen) !== null
-        ? t("purchase.actual", { amount: formatYen(p.actualRefundYen) })
-        : t("purchase.actualNone")) + "</p>" +
+      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(t("purchase.actualNone")) + "</p>" +
       (p.scannedUrl ? '<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>" : "") +
       (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
       '<div class="purchase-actions">' +
@@ -1702,7 +1683,6 @@
   }
 
   function readForm() {
-    var existing = state.editingId ? findPurchase(state.editingId) : null;
     return purchaseFromEditor({
       id: state.editingId || newId(),
       shop: el.shop.value,
@@ -1717,8 +1697,7 @@
       trip: el.trip.value,
       scannedUrl: el.scannedUrl.value,
       refundMethod: el.refundMethod.value,
-      feePercent: el.feePercent.value,
-      actualRefundYen: existing ? existing.actualRefundYen : null
+      feePercent: el.feePercent.value
     });
   }
 

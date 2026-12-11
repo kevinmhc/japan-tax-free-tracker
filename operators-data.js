@@ -1474,19 +1474,27 @@
           } else {
             var nMin = Infinity;
             var nMax = 0;
+            var appliedNetwork = false;
             var ni, nf;
             for (ni = 0; ni < candidates.length; ni++) {
               nf = networkFeeYen(candidates[ni], remainingMin, remainingMax, pre);
               if (!nf.known) continue;
+              appliedNetwork = true;
               if (nf.min < nMin) nMin = nf.min;
               if (nf.max > nMax) nMax = nf.max;
               notes.push({ zh: nf.labelZh, en: nf.labelEn });
               if (nf.caveatZh) notes.push({ zh: nf.caveatZh, en: nf.caveatEn || "" });
               partial = partial || !!nf.partial;
             }
-            if (nMin !== Infinity) {
+            if (appliedNetwork && nMin !== Infinity) {
               feeMin += nMin;
               feeMax += nMax;
+            } else {
+              notes.push({
+                zh: "現金網絡費未有已知計算方式，所以冇完整嘅估計淨額。",
+                en: "No known cash-network fee model, so there is no complete estimated net."
+              });
+              known = false;
             }
           }
         }

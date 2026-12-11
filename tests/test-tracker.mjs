@@ -10,7 +10,7 @@
  */
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { readFileSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -334,11 +334,26 @@ eq(refundedTotals.estimate.feeKnowledge, "known", "Donki card estimate is a stat
 eq(refundedTotals.estimate.netMin, 1000, "stated Donki card net is not copied into the confirmed actual");
 assert(refundedTotals.confirmedActual !== refundedTotals.estimate.netMin, "confirmed actual is not the estimate");
 
-const withActual = API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: 640, status: "refund_received" }), false);
-eq(withActual.actualRefundYen, 640, "an already stored actual refund is kept");
-eq(API.computeTotals([withActual]).confirmedActual, 640, "confirmed total uses only a stored actual, not the tax");
-const droppedActual = API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: "nope" }), true);
-assert(!Object.prototype.hasOwnProperty.call(droppedActual, "actualRefundYen"), "a non-numeric actual refund is dropped, not coerced to zero");
+[640, 0, 640.4, -1, Infinity, "640", "0", " ", ",", [], [0], [640], true, false, null, {}].forEach((rawActual) => {
+  const normalized = API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: rawActual }), false);
+  assert(normalized && !Object.prototype.hasOwnProperty.call(normalized, "actualRefundYen"), "actualRefundYen is not stored for " + JSON.stringify(rawActual));
+  assert(JSON.stringify(normalized).indexOf("actualRefundYen") === -1, "normalized JSON has no actualRefundYen for " + JSON.stringify(rawActual));
+});
+eq(API.computeTotals([API.normalizePurchase(Object.assign({}, refunded, { actualRefundYen: 0 }), false)]).confirmedActual, null, "explicit zero is not a stored confirmed actual in this release");
+const importedActual = API.parseImport(JSON.stringify({
+  version: 2,
+  purchases: [Object.assign({}, refunded, { actualRefundYen: 640, notes: "roundtrip" })]
+}));
+assert(importedActual.ok, "a backup that contains actualRefundYen still imports");
+eq(importedActual.purchases[0].shop, "Sample Mart", "import keeps the shop when the actual field is deferred");
+eq(importedActual.purchases[0].tax, 1000, "import keeps the tax when the actual field is deferred");
+eq(importedActual.purchases[0].status, "refund_received", "import keeps refunded status without turning it into an amount");
+eq(importedActual.purchases[0].notes, "roundtrip", "import keeps notes");
+assert(!Object.prototype.hasOwnProperty.call(importedActual.purchases[0], "actualRefundYen"), "import does not keep actualRefundYen");
+const exportedActual = API.exportPayload({ purchases: importedActual.purchases });
+assert(!JSON.stringify(exportedActual).includes("actualRefundYen"), "export does not write actualRefundYen");
+const reimported = API.parseImport(JSON.stringify(exportedActual));
+assert(reimported.ok && reimported.purchases[0].tax === 1000 && reimported.purchases[0].notes === "roundtrip", "export/import roundtrip keeps the purchase");
 
 const editorFilled = API.purchaseFromEditor(Object.assign({}, refunded, { tax: 1000, status: "refund_received" }));
 assert(!Object.prototype.hasOwnProperty.call(editorFilled, "actualRefundYen"), "saving the form does not fill an actual refund from status or tax");
@@ -433,21 +448,61 @@ eq(ocean.feeKnowledge, "partial", "Ocean's unstated withdrawal fee keeps the est
 assert(ocean.netMin != null && ocean.netMin < 1000, "the stated Ocean range is still shown");
 assert(/未|unstated|not stated|not estimated/i.test((ocean.notes || []).map((n) => n.zh + " " + n.en).join(" ")), "Ocean notes say the extra fee is not stated");
 
+const samurai = OP.estimateNetRefund({ shop: "Samurai Shop", amount: 11000, tax: 1000, operator: "SAMURAI TAX", refundMethod: "card" });
+eq(samurai.extraEur, 1, "SAMURAI euro fee stays in euros");
+eq(samurai.feeKnowledge, "partial", "SAMURAI yen figure omits the unconverted euro");
+eq(samurai.netMax, 1000, "SAMURAI yen net does not subtract an invented yen value for €1");
+assert(/冇換算|not converted/i.test((samurai.notes || []).map((n) => n.zh + " " + n.en).join(" ")), "SAMURAI notes say the euro is not converted");
+
+const jtrMeta = OP.OPERATOR_META["j-taxrefund"];
+const savedNets = jtrMeta.cashNetworks.slice();
+jtrMeta.cashNetworks = ["no-such-network"];
+try {
+  const unknownNet = OP.estimateNetRefund(uniqlo, { method: "cash" });
+  eq(unknownNet.known, false, "unknown cash-network model is not a complete estimate");
+  eq(unknownNet.feeKnowledge, "unknown", "unknown cash-network model is unknown");
+  assert(unknownNet.netMin == null, "unknown cash-network model does not produce a yen net");
+} finally {
+  jtrMeta.cashNetworks = savedNets;
+}
+const restoredCash = OP.estimateNetRefund(uniqlo, { method: "cash", airport: "kansai" });
+eq(restoredCash.netMin, 810, "restoring the cash networks keeps the Cash Japan estimate");
+
+I18N.setLang("zh");
+const zhPartial = API.estimateNotes(uniqloCard).join(" ");
+assert(/未確認額外費用之前/.test(zhPartial), "Chinese partial note says the figure is before unconfirmed fees");
+assert(!/唔會當 ¥0|唔會顯示成 ¥0/.test(zhPartial), "Chinese partial note does not say the omitted fee was treated as zero");
+const zhUnknown = API.estimateNotes(jtrUnknown).join(" ");
+assert(/唔會顯示成 ¥0/.test(zhUnknown), "Chinese unknown estimate says it is not shown as ¥0");
+I18N.setLang("en");
+const enPartial = API.estimateNotes(uniqloCard).join(" ");
+assert(/before unconfirmed additional fees/i.test(enPartial), "English partial note says before unconfirmed additional fees");
+assert(!/not treated as ¥0|not shown as ¥0/i.test(enPartial), "English partial note does not say the omitted fee was treated as zero");
+const enUnknown = API.estimateNotes(jtrUnknown).join(" ");
+assert(/not shown as ¥0/i.test(enUnknown), "English unknown estimate says it is not shown as ¥0");
+I18N.setLang("zh");
+
 I18N.setLang("zh");
 assert(I18N.t("stat.grossTax").includes("毛額"), "Chinese gross-tax label");
 assert(I18N.t("stat.confirmedActual").includes("實收"), "Chinese confirmed-actual label");
 assert(I18N.t("stat.notRecorded").includes("未記錄"), "Chinese not-recorded label");
 assert(I18N.t("compare.incomplete").includes("唔係完整"), "Chinese comparison disclosure");
-assert(I18N.t("est.notZero").includes("¥0"), "Chinese unknown-fee disclosure");
+assert(I18N.t("est.notZero").includes("顯示成 ¥0"), "Chinese unknown-fee disclosure is for a missing figure");
+assert(I18N.t("est.beforeFees").includes("未確認額外費用之前"), "Chinese partial label");
+assert(I18N.t("stat.estimateExcluded").includes("未計入"), "Chinese excluded-transaction label");
+assert(!/唔會當 ¥0/.test(I18N.t("stat.estimatePartial")), "Chinese partial total does not say omitted fees were treated as zero");
 assert(I18N.t("est.knowledgeUnknown").includes("未確認"), "Chinese unknown-fee label uses 未確認");
 I18N.setLang("en");
 assert(/gross tax/i.test(I18N.t("stat.grossTax")), "English gross-tax label");
 assert(/confirmed actual/i.test(I18N.t("stat.confirmedActual")), "English confirmed-actual label");
 eq(I18N.t("stat.notRecorded"), "Not recorded", "English not-recorded label");
 assert(/not a complete/i.test(I18N.t("compare.incomplete")), "English comparison disclosure");
-assert(/not treated as ¥0/i.test(I18N.t("est.notZero")), "English unknown-fee disclosure");
+assert(/not shown as ¥0/i.test(I18N.t("est.notZero")), "English unknown-fee disclosure is for a missing figure");
+assert(/before unconfirmed additional fees/i.test(I18N.t("est.beforeFees")), "English partial label");
+assert(/excluded from the estimated net/i.test(I18N.t("stat.estimateExcluded")), "English excluded-transaction label");
+assert(!/not treated as ¥0/i.test(I18N.t("stat.estimatePartial")), "English partial total does not say omitted fees were treated as zero");
 assert(/unconfirmed/i.test(I18N.t("est.knowledgeUnknown")), "English unknown-fee label");
-["stat.grossTax", "stat.estimatedNet", "stat.confirmedActual", "stat.notRecorded", "stat.actualNote", "stat.estimateExcluded", "stat.estimatePartial", "compare.incomplete", "est.notZero", "est.knowledgeKnown", "est.knowledgePartial", "est.knowledgeUnknown", "purchase.grossTax", "purchase.actualNone", "form.statusHelp", "form.estimateActual"].forEach((key) => {
+["stat.grossTax", "stat.estimatedNet", "stat.confirmedActual", "stat.notRecorded", "stat.actualNote", "stat.estimateExcluded", "stat.estimatePartial", "compare.incomplete", "est.notZero", "est.beforeFees", "est.omittedFee", "est.excludedTx", "est.knowledgeKnown", "est.knowledgePartial", "est.knowledgeUnknown", "purchase.grossTax", "purchase.actualNone", "form.statusHelp", "form.estimateActual"].forEach((key) => {
   assert(I18N.STRINGS.zh[key] && I18N.STRINGS.en[key], "both languages have " + key);
   assert(I18N.STRINGS.zh[key] !== I18N.STRINGS.en[key], key + " is translated");
 });
@@ -469,6 +524,42 @@ eq(loadedDivergent.store.purchases[0].status, "customs_done", "stored status sur
 eq(loadedDivergent.store.purchases[0].registered, false, "stored registered flag survives load");
 assert(!Object.prototype.hasOwnProperty.call(loadedDivergent.store.purchases[0], "actualRefundYen"), "load does not add actualRefundYen");
 eq(globalThis.localStorage.getItem(API.STORAGE_KEY), storedBefore, "opening the app does not rewrite the stored record");
+
+const v7Show = spawnSync("git", ["show", "02fde256:app.js"], { cwd: SITE_ROOT, encoding: "utf8" });
+assert(v7Show.status === 0 && v7Show.stdout.includes("function normalizePurchase"), "production v7 app.js can be read");
+const v7File = join(tmpdir(), "jtf-v7-app.js");
+writeFileSync(v7File, v7Show.stdout);
+const v7 = require(v7File);
+const v7Mem = {};
+const v7Purchase = Object.assign({}, refunded, { notes: "rollback-safe", actualRefundYen: 640 });
+v7Mem[v7.STORAGE_KEY] = JSON.stringify({
+  version: 2,
+  purchases: [v7Purchase],
+  departureDate: "",
+  airport: "",
+  checks: {},
+  groupBy: "date"
+});
+globalThis.localStorage = {
+  getItem(key) { return Object.prototype.hasOwnProperty.call(v7Mem, key) ? v7Mem[key] : null; },
+  setItem(key, value) { v7Mem[key] = String(value); },
+  removeItem(key) { delete v7Mem[key]; }
+};
+const v7Loaded = v7.loadStore();
+eq(v7Loaded.store.purchases[0].shop, "Sample Mart", "v7 load keeps the shop");
+eq(v7Loaded.store.purchases[0].tax, 1000, "v7 load keeps the tax");
+eq(v7Loaded.store.purchases[0].notes, "rollback-safe", "v7 load keeps the notes");
+eq(v7Loaded.store.purchases[0].status, "refund_received", "v7 load keeps the status");
+assert(!Object.prototype.hasOwnProperty.call(v7Loaded.store.purchases[0], "actualRefundYen"), "v7 load does not understand actualRefundYen");
+assert(v7Mem[v7.STORAGE_KEY].includes("actualRefundYen"), "v7 load does not rewrite storage");
+v7.saveStore(v7Loaded.store);
+const v7Saved = JSON.parse(v7Mem[v7.STORAGE_KEY]);
+eq(v7Saved.purchases[0].shop, "Sample Mart", "v7 save keeps the shop");
+eq(v7Saved.purchases[0].tax, 1000, "v7 save keeps the tax");
+eq(v7Saved.purchases[0].notes, "rollback-safe", "v7 save keeps the notes");
+eq(v7Saved.purchases[0].status, "refund_received", "v7 save keeps the status");
+assert(!Object.prototype.hasOwnProperty.call(v7Saved.purchases[0], "actualRefundYen"), "v7 save drops the unknown actual field");
+assert(!v7Mem[v7.STORAGE_KEY].includes("actualRefundYen"), "v7 saved JSON does not contain actualRefundYen");
 
 console.log("\n=== Recovery, import safety, rollback ===\n");
 
@@ -1309,6 +1400,8 @@ try {
   assert(totalsText.includes("未記錄"), "confirmed actual is not recorded");
   eq(await page.locator("#compare-card").getAttribute("data-comparison"), "incomplete", "card versus cash is not a complete comparison");
   assert(totalsText.includes("唔係完整"), "Chinese disclosure says the comparison is incomplete");
+  assert(totalsText.includes("未確認額外費用之前"), "Chinese partial figure is labelled before unconfirmed fees");
+  assert(totalsText.includes("未計入"), "Chinese totals distinguish excluded transactions");
 
   const deadlineText = await page.locator("#deadline-list").innerText();
   assert(deadlineText.includes("Uniqlo"), "deadlines include Uniqlo customs");
@@ -1489,6 +1582,8 @@ try {
   assert(/confirmed actual/i.test(enTotals), "English totals say confirmed actual");
   assert(/not recorded/i.test(enTotals), "English confirmed actual is not recorded");
   assert(/not a complete/i.test(enTotals), "English comparison is not described as complete");
+  assert(/before unconfirmed additional fees/i.test(enTotals), "English partial figure is labelled before unconfirmed fees");
+  assert(/excluded/i.test(enTotals), "English totals distinguish excluded transactions");
   const enBadge = (await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-badge").innerText()).trim();
   assert(/estimate/i.test(enBadge) && enBadge.includes("¥900"), "English card badge is ¥900 Estimate: " + enBadge);
   assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(enBadge), "English card badge is short: " + enBadge);
