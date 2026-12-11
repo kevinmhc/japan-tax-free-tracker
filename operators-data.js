@@ -1366,7 +1366,16 @@
     var spec = NETWORK_FEES[networkId];
     if (!spec) return { known: false, min: 0, max: 0 };
     if (spec.model === "percent_of_remaining") {
-      return { known: true, min: yenRound(remainingMin * spec.rate), max: yenRound(remainingMax * spec.rate), labelZh: spec.labelZh, labelEn: spec.labelEn, caveatZh: spec.caveatZh, caveatEn: spec.caveatEn };
+      return {
+        known: true,
+        min: yenRound(remainingMin * spec.rate),
+        max: yenRound(remainingMax * spec.rate),
+        labelZh: spec.labelZh,
+        labelEn: spec.labelEn,
+        caveatZh: spec.caveatZh,
+        caveatEn: spec.caveatEn,
+        partial: !!(spec.caveatZh || spec.caveatEn)
+      };
     }
     if (spec.model === "percent_of_pretax") {
       var v = yenRound(pretax * spec.rate);
@@ -1465,19 +1474,27 @@
           } else {
             var nMin = Infinity;
             var nMax = 0;
+            var appliedNetwork = false;
             var ni, nf;
             for (ni = 0; ni < candidates.length; ni++) {
               nf = networkFeeYen(candidates[ni], remainingMin, remainingMax, pre);
               if (!nf.known) continue;
+              appliedNetwork = true;
               if (nf.min < nMin) nMin = nf.min;
               if (nf.max > nMax) nMax = nf.max;
               notes.push({ zh: nf.labelZh, en: nf.labelEn });
               if (nf.caveatZh) notes.push({ zh: nf.caveatZh, en: nf.caveatEn || "" });
               partial = partial || !!nf.partial;
             }
-            if (nMin !== Infinity) {
+            if (appliedNetwork && nMin !== Infinity) {
               feeMin += nMin;
               feeMax += nMax;
+            } else {
+              notes.push({
+                zh: "現金網絡費未有已知計算方式，所以冇完整嘅估計淨額。",
+                en: "No known cash-network fee model, so there is no complete estimated net."
+              });
+              known = false;
             }
           }
         }
@@ -1493,21 +1510,32 @@
     var netMin = Math.max(0, tax - feeMax);
     var netMax = Math.max(0, tax - feeMin);
     if (netMax < netMin) netMax = netMin;
+    var shownMin = known ? netMin : null;
+    var shownMax = known ? netMax : null;
+    var feeKnowledge = feeKnowledgeOf(known, partial, approx, extraEur, shownMin);
     return {
       known: known,
-      partial: partial,
+      partial: partial || feeKnowledge === "partial",
       approx: approx,
+      feeKnowledge: feeKnowledge,
       method: method,
-      feeMin: feeMin,
-      feeMax: feeMax,
-      netMin: known ? netMin : null,
-      netMax: known ? netMax : null,
+      feeMin: known ? feeMin : null,
+      feeMax: known ? feeMax : null,
+      netMin: shownMin,
+      netMax: shownMax,
       tax: tax,
       extraEur: extraEur,
       notes: notes,
-      labelZh: known ? (partial || approx ? "估計（部分未確認）" : "估計") : "費用未確認／估計",
-      labelEn: known ? (partial || approx ? "Estimate (partly unconfirmed)" : "Estimate") : "Fee unknown / estimate"
+      labelZh: known ? (feeKnowledge === "partial" ? "估計（部分未確認）" : "估計") : "費用未確認／估計",
+      labelEn: known ? (feeKnowledge === "partial" ? "Estimate (partly unconfirmed)" : "Estimate") : "Fee unknown / estimate"
     };
+  }
+
+  /** known = stated fee; partial = a number that omits an unstated part; unknown = no numeric net. */
+  function feeKnowledgeOf(known, partial, approx, extraEur, netMin) {
+    if (!known || netMin == null) return "unknown";
+    if (partial || approx || extraEur) return "partial";
+    return "known";
   }
 
   function formatNetLabel(est) {
@@ -1519,20 +1547,43 @@
   }
 
   function sumEstimates(purchases, method, airport) {
-    var i, est, known = 0, unknown = 0, min = 0, max = 0, partial = false, approx = false;
+    var i, est, known = 0, unknown = 0, partialCount = 0, min = 0, max = 0, approx = false;
+    var useOwn = method == null || method === "";
     for (i = 0; i < purchases.length; i++) {
-      est = estimateNetRefund(purchases[i], { method: method, airport: airport });
-      if (!est.known || est.netMin == null) {
+      est = estimateNetRefund(purchases[i], {
+        method: useOwn ? (purchases[i].refundMethod || "card") : method,
+        airport: airport || ""
+      });
+      if (!est || est.feeKnowledge === "unknown" || !est.known || est.netMin == null) {
         unknown += 1;
       } else {
         known += 1;
         min += est.netMin;
         max += est.netMax;
-        partial = partial || est.partial;
-        approx = approx || est.approx;
+        if (est.feeKnowledge === "partial") partialCount += 1;
+        approx = approx || !!est.approx;
       }
     }
-    return { knownCount: known, unknownCount: unknown, netMin: min, netMax: max, partial: partial, approx: approx, method: method };
+    var feeKnowledge = "unknown";
+    if (known > 0 && unknown === 0 && partialCount === 0) feeKnowledge = "known";
+    else if (known > 0) feeKnowledge = "partial";
+    return {
+      knownCount: known,
+      partialCount: partialCount,
+      unknownCount: unknown,
+      excludedCount: unknown,
+      netMin: known ? min : null,
+      netMax: known ? max : null,
+      partial: feeKnowledge === "partial",
+      approx: approx,
+      method: useOwn ? "" : method,
+      feeKnowledge: feeKnowledge,
+      complete: feeKnowledge === "known"
+    };
+  }
+
+  function comparisonComplete(cardSum, cashSum) {
+    return !!(cardSum && cashSum && cardSum.feeKnowledge === "known" && cashSum.feeKnowledge === "known");
   }
 
 
@@ -1769,6 +1820,7 @@
     operatorFeeForPurchase: operatorFeeForPurchase,
     formatNetLabel: formatNetLabel,
     sumEstimates: sumEstimates,
+    comparisonComplete: comparisonComplete,
     networksForAirport: networksForAirport,
     airportById: airportById
   };

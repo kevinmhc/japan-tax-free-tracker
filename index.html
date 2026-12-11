@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>免稅退稅紀錄</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <style>
     /* Fallback if a stale stylesheet is ever used with this HTML. */
     :root {
@@ -99,6 +99,7 @@
       <section class="panel" id="totals-section">
         <h2 data-i18n="totals.title">合計</h2>
         <div class="totals-grid" id="totals-grid"></div>
+        <p class="compare-note" id="totals-note"></p>
         <div class="compare-card" id="compare-card"></div>
         <div class="status-counts" id="status-counts"></div>
         <div class="operator-totals" id="operator-totals"></div>
@@ -330,6 +331,7 @@
           <label class="field">
             <span class="field-label" data-i18n="form.status">退稅狀態</span>
             <select id="field-status" name="status" required></select>
+            <p class="field-help" data-i18n="form.statusHelp">改狀態會一齊更新「已向業者登記」。已過海關或已退稅唔會因為揀「唔係」而退回。已退稅唔係實收金額。</p>
           </label>
           <label class="field">
             <span class="field-label"><span data-i18n="form.scannedUrl">掃描到嘅連結</span> <span class="optional" data-i18n="form.optional">選填</span></span>
@@ -432,10 +434,10 @@
     </div>
   </div>
 
-  <script src="i18n.js?v=7"></script>
-  <script src="operators-data.js?v=7"></script>
-  <script src="jsqr.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="i18n.js?v=8"></script>
+  <script src="operators-data.js?v=8"></script>
+  <script src="jsqr.js?v=8"></script>
+  <script src="app.js?v=8"></script>
   <script>
     /* Failsafe if a stale cached app.js has no tab handlers. */
     (function () {
