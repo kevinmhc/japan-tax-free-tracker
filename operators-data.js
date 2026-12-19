@@ -1552,7 +1552,7 @@
     for (i = 0; i < purchases.length; i++) {
       est = estimateNetRefund(purchases[i], {
         method: useOwn ? (purchases[i].refundMethod || "card") : method,
-        airport: airport || ""
+        airport: purchases[i].airportOverride ?? (airport || "")
       });
       if (!est || est.feeKnowledge === "unknown" || !est.known || est.netMin == null) {
         unknown += 1;
