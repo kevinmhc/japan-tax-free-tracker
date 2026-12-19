@@ -18,9 +18,14 @@
     return (amount - refund + amount * (fee - reward) / 100) * rate;
   }
   function readTotal(text) {
-    const lines = text.normalize("NFKC").split(/\r?\n/);
-    const line = lines.reverse().find(l => /^(?:総合計|合計|お買上げ?金額|total)\s*[:]?\s*[¥￥]?\s*[\d,]+/i.test(l.trim()));
-    return line ? Number(line.replace(/,/g,"").match(/\d+/)[0]) : null;
+    for (const line of text.normalize("NFKC").split(/\r?\n/).reverse()) {
+      const match = line.trim().match(/^(?:総合計|合計|お買上げ?金額|total)\s*:?\s*¥?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*円?$/i);
+      if (match) {
+        const amount = Number(match[1].replace(/,/g,""));
+        return valid(amount) ? amount : null;
+      }
+    }
+    return null;
   }
   if (typeof module !== "undefined") module.exports = {truePrice,readTotal};
   root.createCompanion = function (api) {
@@ -99,7 +104,7 @@
     const btn=(action,label,cls="")=>`<button type="button" class="${cls}" data-do="${action}">${e(label)}</button>`;
     const panel=(title,body)=>`<section class="jc-box"><h2>${e(title)}</h2>${body}</section>`;
     const link=(url,title)=>`<a href="${e(url)}" target="_blank" rel="noopener noreferrer">${e(title)} ↗</a>`;
-    const val=id=>$(id).value.trim();
+    const val=id=>String($(id).value).trim();
     const text=(id,s)=>{$(id).textContent=s;};
     const option=(v,label,selected)=>`<option value="${e(v)}" ${selected?"selected":""}>${e(label)}</option>`;
     const tripTitle=()=>all()?l("全部行程","All trips"):active()||l("未分類","Unassigned");
@@ -107,7 +112,7 @@
     function trips() {
       const t=current();
       const opts=tripNames().map(n=>option(":"+n,n||l("未分類","Unassigned"),!all()&&active()===n)).join("");
-      return `<div class="jc-row"><select id="jc-trip" aria-label="Trip">${option("",l("全部行程","All trips"),all())}${opts}</select>
+      return `<div class="jc-row"><select id="jc-trip" aria-label="${l("行程","Trip")}">${option("",l("全部行程","All trips"),all())}${opts}</select>
         ${btn("plan",l("管理行程","Plan trip"))}</div>
         <form id="jc-plan" class="jc-box" hidden>
         ${field(l("行程名稱 · 新名會開新行程","Trip name · new name creates a trip"),"jc-name",active(),'maxlength="80" required')}
@@ -141,7 +146,6 @@
       if(m.failed) out.push(l("退款失敗，聯絡業者","Failed · contact provider"));
       if(m.draft) out.push(l("補退稅公司","Add provider"));
       if(m.missing) out.push(l("商品不齊，整單有風險","Missing goods · entire receipt at risk"));
-      if(!done(p) && !m.draft && !needsRegistration(p)) out.push(l("離境時核對","Check at departure"));
       if(needsRegistration(p)) out.push((p.operatorDeadline && daysUntil(p.operatorDeadline)<0?l("已過登記期限","Registration overdue"):l("待登記","Register"))+(p.operatorDeadline?" · "+p.operatorDeadline:""));
       if(!done(p) && ((dep && dep>customsDeadline(p.date)) || daysUntil(customsDeadline(p.date))<0))
         out.push(l("超出海關期限","Outside customs window"));
@@ -149,6 +153,7 @@
       const op=operatorsApi(),meta=op.metaByPurchaseName(p.operator);
       if(p.refundMethod==="cash" && !meta?.cashNetworks?.some(n=>op.networksForAirport(trip?trip.airport:state.store.airport)?.includes(n)))
         out.push(l("核實機場現金支援","Verify airport cash"));
+      if(!done(p) && !m.draft && !needsRegistration(p)) out.push(l("離境時核對","Check at departure"));
       const est=estimateFor(p);
       if(!est.known || est.partial || est.approx) out.push(l("費用有待確認","Verify fees"));
       return out;
@@ -157,7 +162,9 @@
       const net=list.map(p=>estimateFor(p)).filter(x=>x.known&&x.netMin!=null);
       const sum=k=>net.reduce((s,x)=>s+x[k],0);
       const partial=net.some(x=>x.partial||x.approx||x.feeKnowledge==="partial");
-      return (net.length?range(sum("netMin"),sum("netMax")):"—")+
+      if(!list.length) return "—<small>"+l("暫時未有交易","No purchases yet")+"</small>";
+      if(!net.length) return "—<small>"+l("未有足夠費用資料","Fees not yet confirmed")+"</small>";
+      return range(sum("netMin"),sum("netMax"))+
         `<small>${l("可估算","Estimated")} ${net.length}/${list.length} · ${l("未計未知費用","Excludes unknown fees")}${partial?l("，含概約金額"," · partial"):""}</small>`;
     }
     function home(list) {
@@ -170,7 +177,7 @@
         <h2>${l("預計退款","Estimated refunds")}</h2><strong>${summary(list)}</strong>
         <div class="jc-grid"><div>${l("總消費","Spent")}<b>${yen(spent)}</b></div><div>${l("確認實收","Received")} · ${actual.length}/${list.length}<b>${actual.length?yen(actual.reduce((a,p)=>a+p.receivedYen,0)):"—"}</b></div></div></section>
         <div class="jc-grid">${btn("quick",l("＋ 快速記錄","＋ Quick add"),"jc-main")}${btn("calculator",l("計實付價","True price"))}</div>`+
-        panel(l("下一步","Next steps"),actions.length?actions.map(({p,i,w})=>btn("review:"+i,p.shop+" · "+w.join(" / "),"jc-line")).join(""):
+        panel(l("下一步","Next steps")+(actions.length?" · "+actions.length:""),actions.length?actions.map(({p,i,w})=>btn("review:"+i,p.shop+" · "+w.slice(0,2).join(" · "),"jc-line")).join(""):
           (list.length?btn("checklist",l("查看離境清單","Review departure")):l("先開行程，或者直接記低第一張收據。","Plan a trip or enter your first receipt.")))+
         panel(l("購物分析","Spending"),(budget>0?`<progress max="${budget}" value="${spent}"></progress><b>${l("預算","Budget")} ${yen(budget)} · ${spent>budget?l("超支","Over"):l("餘額","Left")} ${yen(Math.abs(budget-spent))}</b>`:"")+
           [...shops].sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="jc-row"><span>${e(n)}</span><b>${yen(v)}</b></div>`).join("")+
@@ -204,17 +211,18 @@
       <details class="jc-box"><summary>${l("讀取收據總額","Read receipt total")}</summary>
       ${typeof root.TextDetector==="function"?'<input id="q-photo" type="file" accept="image/*">':""}
       <small>${l("可用手機相簿複製合計嗰行，貼喺下面。只會喺本機處理，請核對數字。","Paste the total line from your phone’s photo text selection. Local processing only. Verify the result.")}</small>
-      <textarea id="q-text" aria-label="Receipt total" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></form>`;
+      <textarea id="q-text" aria-label="${l("收據總額","Receipt total")}" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></form>`;
     }
     function calculate(id) {
       const a=+val("q-amount"),r=val("q-rate"),eight=+val("q-eight");
       if(id==="q-tax") $("q-rate").value="manual";
+      if(id==="q-currency") $("q-fx").value=val(id)===cfg()?(current().fx||""):"";
       $("q-mixed").hidden=val("q-rate")!=="mixed";
       if(["q-rate","q-amount","q-eight"].includes(id) && r!=="manual") {
-        $("q-tax").value=r==="mixed" ? (eight<=a && val("q-eight")?computeTax(eight,8)+computeTax(a-eight,10):"") : computeTax(a,parseInt(r,10));
+        $("q-tax").value=!valid(a)||!a ? "" : r==="mixed" ? (valid(eight)&&eight<=a && val("q-eight")?computeTax(eight,8)+computeTax(a-eight,10):"") : computeTax(a,parseInt(r,10));
       }
       const net=+val("q-net"),fx=+val("q-fx"),fee=+val("q-fee"),reward=+val("q-reward"),local=+val("q-local");
-      if(!val("q-net")||!valid(net)||net>+val("q-tax")||fx<=0||a<=0||Math.max(fee,reward)>100||Math.min(fee,reward)<0) {
+      if(!valid(a)||!val("q-tax")||!valid(+val("q-tax"))||+val("q-tax")>a||!val("q-net")||!valid(net)||net>+val("q-tax")||fx<=0||a<=0||Math.max(fee,reward)>100||Math.min(fee,reward)<0) {
         text("q-cost",l("輸入售價、有效淨退款及匯率","Enter price, valid net refund and rate"));return;
       }
       const cost=truePrice(a,net,fx,fee,reward);
@@ -223,15 +231,17 @@
     }
     function priceNote() {
       const refund=+val("q-net"),fx=+val("q-fx"),fee=+val("q-fee"),reward=+val("q-reward");
-      if(!val("q-net") || !valid(refund) || refund>+val("q-tax") || !val("q-amount")) return "";
+      if(!val("q-tax") || !valid(+val("q-tax")) || +val("q-tax")>+val("q-amount") || !val("q-net") || !valid(refund) || refund>+val("q-tax") || !val("q-amount")) return "";
       const note=l("自訂預計退款 ","My estimated refund ")+yen(refund);
       if(!(fx>0) || Math.min(fee,reward)<0 || Math.max(fee,reward)>100) return note;
       const total=truePrice(+val("q-amount"),refund,fx,fee,reward);
       return note+" · "+l("預計實付 ","Estimated cost ")+val("q-currency")+" "+total.toFixed(2)+
         " (FX "+fx+", "+l("費用 ","fee ")+fee+"%, "+l("回贈 ","reward ")+reward+"%)";
     }
-    function add(full) {
+    function add(full,withPrice=false) {
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
+      if(val("q-rate")==="mixed" && (!val("q-eight") || !valid(+val("q-eight")) || +val("q-eight")>amount))
+        return alert(l("請核對 8% 含稅額","Check the 8% portion"));
       if(full) {
         openSheet(null);
         if(!el.sheetRoot.hidden) {
@@ -240,9 +250,12 @@
         }
         return;
       }
+      if(withPrice &&
+        (!val("q-net") || !(+val("q-fx")>0) || Math.max(+val("q-fee"),+val("q-reward"))>100))
+        return alert(l("請先填寫淨退款、匯率同有效百分比","Enter the net refund, rate and valid percentages"));
       if(val("q-net") && (!valid(+val("q-net")) || +val("q-net")>tax))
         return alert(l("淨退款應為介乎零同稅額嘅整數","Enter a whole net refund between zero and tax"));
-      if(!shop || !valid(amount)||!amount||!valid(tax)||tax>amount) return alert(l("請核對金額同店名","Check the amounts and shop"));
+      if(!shop || !val("q-tax") || !valid(amount)||!amount||!valid(tax)||tax>amount) return alert(l("請核對金額同店名","Check the amounts and shop"));
       const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date:val("q-date"),trip:active(),operator:"Other",operatorOther:"…",status:"not_registered"},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
@@ -254,7 +267,7 @@
     }
     function inbox(list) {
       const outstanding=list.filter(p=>p.status!=="refund_received" && !receipt(checks(),p.id).failed);
-      return `<h1>${l("退款","Refunds")}</h1><div class="jc-hero">${l("待收估算","Estimated outstanding")} · ${outstanding.length}<strong>${summary(outstanding)}</strong></div>`+
+      return `<h1>${l("退款","Refunds")}</h1><div class="jc-hero">${l("待收估算","Estimated outstanding")} · ${outstanding.length}<strong>${outstanding.length?summary(outstanding):l("暫無待收退款","Nothing pending")}</strong></div>`+
         (list.length?list.map((p,i)=>{
           const m=receipt(checks(),p.id),est=estimateFor(p),a=p.receivedYen;
           const url=operatorsApi().metaByPurchaseName(p.operator)?.registerUrl;
@@ -263,9 +276,9 @@
           const pending=p.status==="customs_done";
           return `<form id="refund-${i}" class="jc-box" data-refund="${i}">
             <h2>${e(p.shop)} · ${e(m.failed?l("退款失敗","Failed"):statusLabel(p.status))}</h2>
-            <small>${e(p.date)} · ${e(p.trip)} · ${e(p.operator)} · ${yen(p.amount)}</small>
+            <small>${e(p.date)} · ${e(p.trip)} · ${e(m.draft?l("待補業者","Add provider"):p.operator)} · ${yen(p.amount)}</small>
             <p>${l("預計","Estimate")} ${est.known?range(est.netMin,est.netMax):"—"} ${e(gap)}</p>
-            <small>${e(estimateNotes(est).join(" "))}</small>
+            <details><summary>${l("費用詳情","Fee details")}</summary><small>${e(estimateNotes(est).join(" "))}</small></details>
             <b>${e(risks(p).join(" · "))}</b>
             ${number(l("確認實收 ¥（留空代表未知）","Received ¥ · blank if unknown"),"actual-"+i,a)}
             <div class="jc-grid">${field(l("申請日","Requested"),"since-"+i,m.since,'type="date"')}
@@ -277,7 +290,7 @@
         }).join(""):btn("quick",l("新增第一筆","Add first purchase")));
     }
     function reconcile(i) {
-      const p=rows()[i],next=cloneStore(state.store);
+      const p=visibleRows[i],next=cloneStore(state.store);
       const m={...receipt(next.checks,p.id),since:val("since-"+i),due:val("due-"+i),
         pending:!!$("pending-"+i)?.checked,missing:$("missing-"+i).checked,failed:$("failed-"+i).checked};
       const a=val("actual-"+i);
@@ -294,7 +307,19 @@
         delete m.actual;
       }
       next.checks[key(p.id)]=m;
-      if(save(next)) $("refund-"+i).querySelector("button.jc-main").textContent=l("已儲存 ✓","Saved ✓");
+      // Keep other receipts’ unsaved fields while committing this one.
+      const drafts=Array.from(document.querySelectorAll("[data-refund] [data-dirty]"))
+        .filter(field=>field.form.id!=="refund-"+i)
+        .map(field=>({id:field.id,value:field.value,checked:field.checked}));
+      if(save(next)) {
+        $("refund-"+i).querySelector("button.jc-main").textContent=l("已儲存 ✓","Saved ✓");
+        for(const field of drafts) {
+          const input=$(field.id);
+          input.value=field.value;
+          input.checked=field.checked;
+          input.dataset.dirty="";
+        }
+      }
     }
     // Cash collection points, separate from the required customs check.
     // Provider location pages checked 2026-12-20. Recheck before travelling.
@@ -328,10 +353,10 @@
         <p>${l("同一單缺一件都可能全單不退。如已消耗商品，請先向海關人員申報，唔好用終端機。","One missing item can invalidate the whole receipt. If goods were consumed, report directly to customs before using any terminal.")}</p>
         ${link(guide,l("日本觀光廳 · 2026-12-20","Japan Tourism Agency · 2026-12-20"))}
         ${counters(port)}
-        ${list.map((p,i)=>done(p)?"":btn("customs:"+i,p.shop+" · "+p.date+" · "+l("標記已核對","Mark confirmed"))).join("")}`);
+        ${list.map((p,i)=>done(p)?"":btn("customs:"+i,p.shop+" · "+p.date+" · "+yen(p.amount)+" · "+l("標記已核對","Mark confirmed"))).join("")}`);
     }
     function confirmCustoms(i) {
-      const p=rows()[i];
+      const p=visibleRows[i];
       if(!p||done(p)||!confirm(l("確認已完成呢張單嘅海關核對？","Confirm customs clearance for this receipt?")))return;
       const next=cloneStore(state.store);
       next.checks[key(p.id)]={...receipt(checks(),p.id),pending:needsRegistration(p)};
@@ -340,7 +365,7 @@
     }
     let visibleRows=[], offline=false;
     function draw(list) {
-      visibleRows=rows();
+      visibleRows=list;
       ["home","quick","inbox"].forEach((n,i)=>{$("tab-"+n).querySelector("span").textContent=
         [l("首頁","Home"),l("新增","Add"),l("退款","Refunds")][i];});
       $("view-home").innerHTML=home(list);
@@ -356,11 +381,15 @@
     }
     async function photo(file) {
       if(!file) return;
+      const target=$("q-text");
       let bitmap;
       try {
         bitmap=await createImageBitmap(file);
         const parts=await new root.TextDetector().detect(bitmap);
-        $("q-text").value=parts.map(p=>p.rawValue).join("\n");
+        if(!target.isConnected) return;
+        const result=parts.map(p=>p.rawValue).join("\n").trim();
+        if(!result) throw new Error("Empty receipt");
+        target.value=result;
       } catch { alert(l("請改用貼上文字","Paste receipt text instead")); }
       finally { bitmap?.close(); }
     }
@@ -370,7 +399,7 @@
         if(!f.closest(".jc")) return;
         ev.preventDefault();
         if(f.id==="jc-plan") saveTrip();
-        if(f.id==="jc-quick") add(false);
+        if(f.id==="jc-quick") add(false,!!ev.submitter?.closest("#q-calc"));
         if(f.hasAttribute("data-refund")) reconcile(+f.dataset.refund);
       });
       document.addEventListener("change",ev=>{
@@ -382,21 +411,38 @@
       });
       document.addEventListener("input",ev=>{
         if(ev.target.closest("#jc-quick")) calculate(ev.target.id);
+        const form=ev.target.form;
+        if(form?.hasAttribute("data-refund")) {
+          ev.target.dataset.dirty="";
+          form.querySelector(".jc-main").textContent=l("儲存","Save");
+        }
       });
       document.addEventListener("click",ev=>{
         const action=ev.target.closest("[data-do]")?.dataset.do;
         if(!action) return;
         const [a,k]=action.split(":"),p=visibleRows[+k];
+        if(a==="home" && state.tab==="home") {
+          $("jc-trip").focus();
+          $("jc-trip").scrollIntoView({block:"start"});
+          return;
+        }
         if(a==="plan") $("jc-plan").hidden=!$("jc-plan").hidden;
         if(a==="edit") edit(p);
         if(a==="customs") confirmCustoms(+k);
         if(a==="review") {
           if(receipt(checks(),p.id).draft && p.status!=="refund_received") edit(p);
-          else if(!done(p) && !needsRegistration(p)) setTab("checklist");
+          else if(!done(p) && !needsRegistration(p)) {
+            setTab("checklist");
+            document.querySelector('[data-do="customs:'+k+'"]')?.scrollIntoView({block:"center"});
+          }
           else { setTab("inbox"); $("refund-"+k).scrollIntoView({block:"center"}); }
         }
         if(a==="full") add(true);
-        if(a==="calculator") { setTab("quick"); $("q-calc").open=true; }
+        if(a==="calculator") {
+          setTab("quick");
+          $("q-calc").open=true;
+          $("q-amount").focus();
+        }
         if(a==="read") {
           const total=readTotal(val("q-text"));
           if(!total) return alert(l("搵唔到合計，請手動輸入","No total found. Enter manually."));

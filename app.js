@@ -827,9 +827,15 @@
 
     var purchases = [];
     var skipped = 0;
+    var ids = new Set();
     for (var i = 0; i < list.length; i++) {
       var p = normalizePurchase(list[i], true);
-      if (p) purchases.push(p);
+      // Metadata is keyed by ID. A repeated ID inside one file is ambiguous.
+      if (p && ids.has(p.id)) return { ok: false, error: "import.duplicateId" };
+      if (p) {
+        ids.add(p.id);
+        purchases.push(p);
+      }
       else skipped += 1;
     }
     if (!purchases.length && !(list.length === 0 && data.checks && Array.isArray(data.checks["jtf:trips"]) && data.checks["jtf:trips"].length)) {

@@ -41,7 +41,7 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
   let en=false,view;
   const render=()=>view.draw(view.rows());
   const before=global.document;
-  global.document={addEventListener:(type,fn)=>{handlers[type]=fn;}};
+  global.document={querySelectorAll:()=>[],addEventListener:(type,fn)=>{handlers[type]=fn;}};
   global.confirm=()=>true;
   try {
     view=global.createCompanion({...app,state,el:{fieldAirport:get("airport")},$:get,
@@ -58,7 +58,7 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
     input("q-amount","2180");input("q-eight","1080");
     assert.equal(+get("q-tax").value,180);
     get("q-tax").value="180";
-    input("q-net","151");input("q-fx","0.05");input("q-currency","HKD");
+    input("q-net","151");input("q-currency","HKD");input("q-fx","0.05");
     submit("jc-quick");
     assert.match(view.rows()[0].notes,/HKD 101.45/);
     assert.equal(view.rows()[0].receivedYen,null);
@@ -90,4 +90,21 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
     assert.equal(view.rows()[0].receivedYen,151);
     assert.match(get("view-home").innerHTML,/Received/);
   } finally { global.document=before;delete global.confirm; }
+});
+test("Receipt parser never truncates malformed yen totals",()=>{
+  for(const text of ["Total 2,4", "合計 98.50","TOTAL 500O","合計 ２ １００","Total 99999999999999999"])
+    assert.equal(readTotal(text),null);
+  assert.equal(readTotal("合計： １２，３４５ 円"),12345);
+});
+test("Ambiguous receipt metadata cannot be applied to two purchases",()=>{
+  const row={id:"same",shop:"Demo",date:"2026-12-01",amount:11000,tax:1000,operator:"PIE VAT"};
+  assert.equal(app.parseImport(JSON.stringify([row,row])).error,"import.duplicateId");
+  const est=op.estimateNetRefund(row,{method:"card"});
+  assert.deepEqual([est.netMin,est.netMax],[664,822]);
+});
+test("Method and merchant dependent fees stay qualified",()=>{
+  for(const operator of ["WAmazing","Tourego","Ocean"]) {
+    const price=op.estimateNetRefund({shop:"Demo",amount:11000,tax:1000,operator},{method:"card"});
+    assert.equal(price.feeKnowledge,"partial");
+  }
 });

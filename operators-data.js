@@ -931,16 +931,16 @@
       rate: 0.10,
       labelZh: "Cash Japan：剩餘退稅額 10%",
       labelEn: "Cash Japan: 10% of the remaining refund",
-      caveatZh: "條款話或有每筆上下限，但無寫日圓金額。",
-      caveatEn: "Terms say a per-transaction min/max may apply, but yen amounts are not stated."
+      caveatZh: "條款話或有每筆上下限，但無寫日圓金額。實際合計按 ¥50 四捨五入，估算未計。",
+      caveatEn: "Terms say a per-transaction min/max may apply, but yen amounts are not stated. The final total rounds to ¥50, excluded here."
     },
     "glory": {
       model: "percent_of_pretax",
       rate: 0.011,
       labelZh: "Glory：未稅價 1.1%（含稅）",
       labelEn: "Glory: 1.1% (tax incl.) of the pre-tax price",
-      caveatZh: "條款亦允許用另一個未公布嘅計算方式。",
-      caveatEn: "The terms also allow an unstated alternative rate."
+      caveatZh: "條款亦允許另一費率。估算未扣除不足 ¥100 嘅尾數。",
+      caveatEn: "Another rate may apply. Estimate excludes rounding down to ¥100."
     }
   };
 
@@ -1043,6 +1043,7 @@
         known: true,
         model: "percent_of_pretax",
         rate: 0.015,
+        partial: true,
         labelZh: "原則上旅客付未稅銷售額 1.5%；亦可由店舖代付。",
         labelEn: "In principle the tourist pays 1.5% of the tax-free sales amount; a merchant-pay option exists."
       }
@@ -1075,8 +1076,9 @@
         model: "percent_of_tax_min",
         rate: 0.20,
         minYen: 300,
-        labelZh: "退稅額 20%，最低 ¥300。",
-        labelEn: "20% of the tax-free refund amount, minimum ¥300."
+        partial: true,
+        labelZh: "人工交付取貨每次收退稅額 20%，最低 ¥300。其他提領費未計。",
+        labelEn: "Staffed pickup costs 20% of tax per pickup, minimum ¥300. Other withdrawal fees excluded."
       }
     },
     "intaxfree": {
@@ -1116,7 +1118,7 @@
     "ocean": {
       purchaseName: "Ocean",
       domains: ["ocean.inc", "app.ocean.inc", "service.ocean.inc", "support.ocean.inc"],
-      registerUrl: "https://app.ocean.inc/auth/login",
+      registerUrl: "https://support.ocean.inc/hc/en-us/articles/5764433437470-How-do-I-create-an-Ocean-account",
       deadline: null,
       cashNetworks: [],
       cashSupported: "no",

@@ -91,3 +91,5 @@ Figures a source does not state are marked 未確認 (Unconfirmed). Third-party 
 ## Reminder
 
 Do the customs check **before** you drop your bags. The check must happen within 90 days, counted from the day after purchase. The minimum is ¥5,000 before tax, per shop, per day.
+
+See the [v9 preview QA report](docs/QA-V9.md) for the offline upgrade test, v7 round trip, operator evidence, visual comparisons and remaining device checks.

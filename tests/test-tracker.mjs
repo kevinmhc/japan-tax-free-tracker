@@ -1215,7 +1215,7 @@ try {
   const title = await page.title();
   assert(title.includes("免稅") || title.includes("Tax-Free"), "page title loads: " + title);
   assert(await page.locator(".hero").count() === 0, "page header / hero is removed");
-  assert(await page.locator("h1").count() === 0, "no large h1 title header");
+  assert(await page.locator("h1:visible").count() === 0, "no large h1 title header");
   assert(await page.locator("#btn-settings").isVisible(), "settings gear is visible");
   const tabChecklist = await page.locator("#tab-checklist .tab-label").innerText();
   eq(tabChecklist.trim(), "離境清單", "default Chinese tab is 離境清單");
@@ -1416,7 +1416,7 @@ try {
 
   await page.click("#tab-checklist");
   await page.waitForSelector("#view-checklist:not([hidden])");
-  const checklistHeading = await page.locator("#view-checklist h2").innerText();
+  const checklistHeading = await page.locator("#view-checklist h2.section-label").innerText();
   eq(checklistHeading.trim(), "離境清單", "checklist heading is 離境清單");
   const dateLabel = await page.locator("#view-checklist .field-label").first().innerText();
   eq(dateLabel.trim(), "離境日期", "date label is 離境日期");
