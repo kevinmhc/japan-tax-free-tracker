@@ -22,6 +22,7 @@ if (out === root) {
 const SITE_FILES = [
   "index.html",
   "app.js",
+  "companion.js", "companion.css", "sw.js",
   "i18n.js",
   "operators-data.js",
   "jsqr.js",
