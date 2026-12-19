@@ -199,6 +199,7 @@
       ${number(l("回贈 %","Reward %"),"q-reward",t.reward)}</div>
       ${number(l("本地售價","Local retail price"),"q-local")}
       <output id="q-cost" aria-live="polite"></output>
+      <button class="jc-main">${l("記錄交易及估價備註","Save purchase with price note")}</button>
       <small>${l("按原簽賬額計費及回贈，空白當 0%。未計退款匯差或回贈扣回。計價假設唔會當成實收。","Fees and rewards use gross spend, blank = 0%. Excludes refund FX differences and reward reversals. Estimates are never receipts.")}</small></details>
       <details class="jc-box"><summary>${l("讀取收據總額","Read receipt total")}</summary>
       ${typeof root.TextDetector==="function"?'<input id="q-photo" type="file" accept="image/*">':""}
@@ -220,18 +221,29 @@
       const money=v=>val("q-currency")+" "+v.toFixed(2);
       text("q-cost",money(cost)+(local>0?" · "+(local>=cost?l("慳 ","Save "):l("貴 ","Extra "))+money(Math.abs(local-cost))+" ("+(100*Math.abs(local-cost)/local).toFixed(1)+"%)":""));
     }
+    function priceNote() {
+      const refund=+val("q-net"),fx=+val("q-fx"),fee=+val("q-fee"),reward=+val("q-reward");
+      if(!val("q-net") || !valid(refund) || refund>+val("q-tax") || !val("q-amount")) return "";
+      const note=l("自訂預計退款 ","My estimated refund ")+yen(refund);
+      if(!(fx>0) || Math.min(fee,reward)<0 || Math.max(fee,reward)>100) return note;
+      const total=truePrice(+val("q-amount"),refund,fx,fee,reward);
+      return note+" · "+l("預計實付 ","Estimated cost ")+val("q-currency")+" "+total.toFixed(2)+
+        " (FX "+fx+", "+l("費用 ","fee ")+fee+"%, "+l("回贈 ","reward ")+reward+"%)";
+    }
     function add(full) {
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
       if(full) {
         openSheet(null);
         if(!el.sheetRoot.hidden) {
-          el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
+          el.notes.value=priceNote(); el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
           el.date.value=val("q-date"); el.date.dispatchEvent(new Event("change")); updateEstimateBox();updateMinWarn();
         }
         return;
       }
+      if(val("q-net") && (!valid(+val("q-net")) || +val("q-net")>tax))
+        return alert(l("淨退款應為介乎零同稅額嘅整數","Enter a whole net refund between zero and tax"));
       if(!shop || !valid(amount)||!amount||!valid(tax)||tax>amount) return alert(l("請核對金額同店名","Check the amounts and shop"));
-      const p=normalizePurchase({id:newId(),shop,amount,tax,date:val("q-date"),trip:active(),operator:"Other",operatorOther:"…",status:"not_registered"},true);
+      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date:val("q-date"),trip:active(),operator:"Other",operatorOther:"…",status:"not_registered"},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
