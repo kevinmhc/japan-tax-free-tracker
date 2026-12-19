@@ -4,7 +4,23 @@ A private, mobile-friendly page for logging Japan tourist tax-free purchases und
 
 Open `index.html` in a browser, or publish this folder to GitHub Pages. There is no build step. The app does not send your data anywhere. Receipt QR photos and the camera feed are processed on this device only and are never uploaded. The Operators tab is a static comparison; its source links are pages you can open yourself.
 
-Assets on this branch are cache-busted with `?v=8` (HTML and JS/CSS together). Production on `main` stays `?v=7` until a separate release approval. After an update, do a refresh if a tab or style looks stale. See [`docs/RELEASE.md`](docs/RELEASE.md).
+Assets on this branch are cache-busted with `?v=9` (HTML and JS/CSS together). Production on `main` stays `?v=7` until a separate release approval. After an update, do a refresh if a tab or style looks stale. See [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Shopping companion preview (v9)
+
+Development branch only. No production release. The default Purchases view preserves existing bookmarks. Use Home to choose a trip or plan a new one. Add supports quick drafts, a mixed-rate split, on-device QR via Full details and a calculator with user-supplied exchange rates, net refund, gross-charge fees and rewards. Price comparisons do not write a received amount. Photo text recognition requires browser TextDetector support. Paste a Japanese or English total line otherwise. Verify against the receipt.
+
+Departure confirmation is per receipt. Completing the checklist alone never marks purchases as cleared. Refunds tracks actual yen, failed refunds, remaining registration, missing goods, request and follow-up dates. Reminders are in-app only. A blank amount is unknown, zero is explicit. In All trips choose a trip before following airport advice. Reusing a trip name links existing receipts with the same label. For separate visits use distinct names.
+
+Storage stays v2. Receipt metadata uses checks["jtf:receipt:" + id], profiles use checks["jtf:trips"], and the active label uses checks["jtf:active"]. This dictionary survives a normal v7 save. Older versions do not display or maintain these entries. Export a backup before switching versions. On merge, duplicate receipt IDs are reassigned with their metadata and local same-name trip profiles take priority. Replace imports the backup settings. No new account, payment collection, registration submission, notifications or external OCR service.
+
+Offline use requires one successful secure online load and a ready message on Home. Cache scope is limited to this static app shell. External links require internet. File URLs and isolated pages.dev staging omit offline installation. Bump the service worker cache version and URL list together with any asset update. Close old tabs to activate a new release.
+
+### Source checkpoints
+
+- [Japan Tourism Agency](https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00054.html) — departure rules, seven VJW airports and missing goods, checked 2026-12-20.
+- [Cash Japan](https://www.cashjapan.com/get-your-refund/) and [Glory](https://www.glory.co.jp/selftaxrefund/en/) — listed cash collection points and hours, checked 2026-12-20. Hours can change. These locations are separate from customs.
+- [UNIQLO](https://faq.uniqlo.com/articles/Knowledge/100015857/) — approximate fee spot-checked 2026-12-20. The rest of the comparison retains its original source dates. Before release verify each operator's current source, dates, fees, terminal coverage and conditional restrictions. Preserve unknowns when sources are unavailable.
 
 ## Tests
 
@@ -12,6 +28,7 @@ From a checkout of this repository (no extra install for the unit path):
 
 ```bash
 node tests/test-tracker.mjs --unit
+node --test tests/companion.test.cjs
 ```
 
 `node tests/test-tracker.mjs` also runs the browser suite when Chromium is available (`CHROME_PATH` optional). Tests use synthetic data only. How to release, and how not to deploy a partial asset set, is in [`docs/RELEASE.md`](docs/RELEASE.md).
@@ -63,7 +80,7 @@ The totals area compares “all to card” against “all in cash”. Cash figur
 
 ## Departure checklist / 離境清單
 
-Enter a departure date (離境日期) and airport (離境機場) (Narita, Haneda, Kansai, Chubu, New Chitose, Fukuoka, Naha, Kobe, or other). The list shows unregistered purchases, purchases set to cash (and whether that airport has Cash Japan and/or Glory, and whether the operator is supported there according to the published lists), and a reminder to do the customs kiosk or Visit Japan Web check **before** you drop your bags. Ticked items stay in `localStorage`.
+Enter a departure date (離境日期) and airport (離境機場) (Narita, Haneda, Kansai, Chubu, New Chitose, Fukuoka, Naha, Kobe, or other). The list shows unregistered purchases, purchases set to cash (and whether that airport has Cash Japan and/or Glory, and whether the operator is supported there according to the published lists), and a reminder to do the customs check **before** you drop your bags. Ticked items stay in `localStorage`.
 
 ## Operators
 
@@ -73,4 +90,4 @@ Figures a source does not state are marked 未確認 (Unconfirmed). Third-party 
 
 ## Reminder
 
-Do the customs kiosk or Visit Japan Web check **before** you drop your bags. The check must happen within 90 days, counted from the day after purchase. The minimum is ¥5,000 before tax, per shop, per day.
+Do the customs check **before** you drop your bags. The check must happen within 90 days, counted from the day after purchase. The minimum is ¥5,000 before tax, per shop, per day.
