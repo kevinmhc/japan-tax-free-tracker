@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
 /** Bump together with every cache-busted asset reference in index.html. */
-const EXPECTED_ASSET_VERSION = "8";
+const EXPECTED_ASSET_VERSION = "9";
 const unitOnly = process.argv.includes("--unit");
 
 const API = require(join(SITE_ROOT, "app.js"));
@@ -378,7 +378,7 @@ eq(divergent.registered, false, "divergent record keeps its registered flag on l
 assert(!API.needsRegistration(divergent), "checklist follows status, not the stale registered flag");
 const divergentDeadlines = API.upcomingDeadlines([divergent], now);
 assert(divergentDeadlines.every((item) => item.kind !== "operator"), "operator reminder is not shown once status is past registration");
-assert(divergentDeadlines.some((item) => item.kind === "customs"), "customs deadline still applies before refund received");
+assert(!divergentDeadlines.some((item) => item.kind === "customs"), "no customs reminder after customs confirmation");
 
 const flagOnly = {
   id: "flag",
@@ -537,7 +537,7 @@ v7Mem[v7.STORAGE_KEY] = JSON.stringify({
   purchases: [v7Purchase],
   departureDate: "",
   airport: "",
-  checks: {},
+  checks: { ["jtf:receipt:" + v7Purchase.id]: {actual: 640}, "jtf:trips": [{name:"Demo", airport:"kansai"}] },
   groupBy: "date"
 });
 globalThis.localStorage = {
@@ -554,6 +554,8 @@ assert(!Object.prototype.hasOwnProperty.call(v7Loaded.store.purchases[0], "actua
 assert(v7Mem[v7.STORAGE_KEY].includes("actualRefundYen"), "v7 load does not rewrite storage");
 v7.saveStore(v7Loaded.store);
 const v7Saved = JSON.parse(v7Mem[v7.STORAGE_KEY]);
+eq(v7Saved.checks["jtf:receipt:" + v7Purchase.id].actual, 640, "v7 save preserves actual in companion namespace");
+eq(v7Saved.checks["jtf:trips"][0].airport, "kansai", "v7 save preserves trip settings");
 eq(v7Saved.purchases[0].shop, "Sample Mart", "v7 save keeps the shop");
 eq(v7Saved.purchases[0].tax, 1000, "v7 save keeps the tax");
 eq(v7Saved.purchases[0].notes, "rollback-safe", "v7 save keeps the notes");
