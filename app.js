@@ -7,9 +7,7 @@
   "use strict";
 
   var STORAGE_KEY = "japan-tax-free-purchases-v1";
-  /* Stay on schema 2. Confirmed actual amounts are deferred to JTF-19.
-   * Production v7 drops unknown purchase fields on the next save, so this
-   * build does not store actualRefundYen. */
+  // Keep v2. The companion uses namespaced checklist entries preserved by v7.
   var SCHEMA_VERSION = 2;
   var CUSTOMS_DAYS = 90;
   var SOON_DAYS = 14;
@@ -251,7 +249,7 @@
   }
 
   function needsRegistration(p) {
-    return !!(p && p.status === "not_registered");
+    return !!(p && (p.status === "not_registered" || p.pendingRegistration === true));
   }
 
   function registeredForStatus(status) {
@@ -834,14 +832,14 @@
       if (p) purchases.push(p);
       else skipped += 1;
     }
-    if (!purchases.length) {
+    if (!purchases.length && !(list.length === 0 && data.checks && Array.isArray(data.checks["jtf:trips"]) && data.checks["jtf:trips"].length)) {
       return { ok: false, error: "import.errorNone", skipped: skipped };
     }
     var extras = {};
     if (data && typeof data === "object" && !Array.isArray(data)) {
       extras.departureDate = data.departureDate && parseLocalDate(String(data.departureDate)) ? String(data.departureDate) : "";
       extras.airport = data.airport != null ? String(data.airport) : "";
-      extras.checks = data.checks && typeof data.checks === "object" ? data.checks : {};
+      extras.checks = data.checks && typeof data.checks === "object" && !Array.isArray(data.checks) ? data.checks : {};
       extras.groupBy = data.groupBy === "operator" || data.groupBy === "trip" || data.groupBy === "date" ? data.groupBy : "";
       if (data.uiLang === "zh" || data.uiLang === "en") extras.uiLang = data.uiLang;
     }
@@ -856,7 +854,7 @@
       return { known: false, netMin: null, netMax: null, labelZh: t("est.unknown"), labelEn: t("est.unknown") };
     }
     var airport = (state && state.store && state.store.airport) || "";
-    return api.estimateNetRefund(p, { method: method || p.refundMethod || "card", airport: airport });
+    return api.estimateNetRefund(p, { method: method || p.refundMethod || "card", airport: p.airportOverride ?? airport });
   }
 
   /** Short badge only: "¥900 估計" / "¥900 Estimate", or just 估計 / Estimate if the fee is unknown. */
@@ -898,7 +896,7 @@
     var totalSpent = 0;
     var totalTax = 0;
     var byStatus = {};
-    var byOperator = {};
+    var byOperator = Object.create(null);
     var i, p, key;
     var list = purchases || [];
 
@@ -917,6 +915,7 @@
     }
 
     var api = operatorsApi();
+    var actuals = list.map(function (p) { return p.receivedYen; }).filter(Number.isSafeInteger);
     var estimate = api.sumEstimates ? api.sumEstimates(list, null, airport || "") : null;
 
     return {
@@ -924,9 +923,9 @@
       totalSpent: totalSpent,
       totalTax: totalTax,
       grossTax: totalTax,
-      confirmedActual: null,
-      confirmedCount: 0,
-      unrecordedCount: list.length,
+      confirmedActual: actuals.length ? actuals.reduce(function (a, b) { return a + b; }, 0) : null,
+      confirmedCount: actuals.length,
+      unrecordedCount: list.length - actuals.length,
       estimate: estimate,
       byStatus: byStatus,
       byOperator: byOperator
@@ -939,7 +938,7 @@
 
     for (i = 0; i < purchases.length; i++) {
       p = purchases[i];
-      if (p.status !== "refund_received") {
+      if (p.status !== "refund_received" && p.status !== "customs_done") {
         due = customsDeadline(p.date);
         days = daysUntil(due, now);
         items.push({
@@ -1064,6 +1063,12 @@
   };
 
   var el = {};
+  var companion = global.createCompanion({
+    state, el, $, isEn, escapeHtml, cloneStore, commitStore, render, setTab, newId,
+    openSheet, todayIso, computeTax, customsDeadline, daysUntil, formatYen,
+    formatYenRange, estimateFor, estimateNotes, operatorsApi, statusLabel, needsRegistration,
+    normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator
+  });
 
   function $(id) {
     return document.getElementById(id);
@@ -1221,7 +1226,7 @@
   }
 
   function purchasesSorted() {
-    return state.store.purchases.slice().sort(function (a, b) {
+    return companion.rows().sort(function (a, b) {
       if (a.date > b.date) return -1;
       if (a.date < b.date) return 1;
       return a.shop.localeCompare(b.shop);
@@ -1247,9 +1252,11 @@
   }
 
   function setTab(name, fromHash) {
-    if (name !== "operators" && name !== "checklist" && name !== "settings") name = "purchases";
+    if (!companion.tab(name) && name !== "operators" && name !== "checklist" && name !== "settings") name = "purchases";
     if (name === "settings" && state.tab && state.tab !== "settings") state.prevTab = state.tab;
+    if (state.tab !== name) global.scrollTo(0, 0);
     state.tab = name;
+    companion.show(name);
     if (el.viewPurchases) el.viewPurchases.hidden = name !== "purchases";
     if (el.viewChecklist) el.viewChecklist.hidden = name !== "checklist";
     if (el.viewOperators) el.viewOperators.hidden = name !== "operators";
@@ -1278,6 +1285,7 @@
   function render() {
     var list = purchasesSorted();
     var totals = computeTotals(list, state.store.airport || "");
+    companion.draw(list);
     renderDeadlines(upcomingDeadlines(list));
     renderTotals(totals, list);
     renderPurchases(list);
@@ -1490,11 +1498,11 @@
       escapeHtml(statusLabel(p.status)) + " · " + escapeHtml(methodLabel(p.refundMethod)) + "</p>" +
       (cashLine ? '<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>" : "") +
       '<p class="purchase-line">' + escapeHtml(t("purchase.grossTax", { tax: formatYen(p.tax) })) +
-      " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) })) +
-      (p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
+      (p.status === "customs_done" || p.status === "refund_received" ? "" : " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) }))) +
+      (needsRegistration(p) && p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
       '<div class="estimate-line"><span class="est-label">' + escapeHtml(t("est.label")) + '</span> <span class="est-badge">' + escapeHtml(net) + "</span>" +
       estimateDetailsHtml(est) + "</div>" +
-      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(t("purchase.actualNone")) + "</p>" +
+      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(p.receivedYen == null ? t("purchase.actualNone") : t("purchase.actual", { amount: formatYen(p.receivedYen) })) + "</p>" +
       (p.scannedUrl ? '<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>" : "") +
       (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
       '<div class="purchase-actions">' +
@@ -1636,11 +1644,11 @@
     showScanStatus("");
     el.shop.value = purchase ? purchase.shop : "";
     el.date.value = purchase ? purchase.date : todayIso();
-    el.trip.value = purchase ? (purchase.trip || "") : "";
+    el.trip.value = purchase ? (purchase.trip || "") : companion.active();
     el.amount.value = purchase ? String(purchase.amount) : "";
     el.tax.value = purchase ? String(purchase.tax) : "";
     el.operator.value = purchase ? purchase.operator : "";
-    el.operatorOther.value = purchase ? (purchase.operatorOther || "") : "";
+    el.operatorOther.value = purchase && purchase.operatorOther !== "…" ? (purchase.operatorOther || "") : "";
     el.operatorDeadline.value = purchase ? (purchase.operatorDeadline || "") : "";
     el.refundMethod.value = purchase ? (purchase.refundMethod || "card") : "card";
     el.feePercent.value = purchase && purchase.feePercent !== "" && purchase.feePercent != null ? String(purchase.feePercent) : "";
@@ -1666,6 +1674,7 @@
   function syncRegisteredFromStatus() {
     if (!el.status || !el.registeredYes || !el.registeredNo) return;
     var registered = registeredForStatus(el.status.value);
+    if (el.status.value === "customs_done" && companion.pending(state.editingId)) registered = false;
     el.registeredYes.checked = registered;
     el.registeredNo.checked = !registered;
   }
@@ -1676,7 +1685,7 @@
       if (el.status.value === "not_registered") el.status.value = "registered";
     } else if (el.status.value === "registered") {
       el.status.value = "not_registered";
-    } else if (el.status.value !== "not_registered") {
+    } else if (el.status.value === "refund_received") {
       el.registeredYes.checked = true;
       el.registeredNo.checked = false;
     }
@@ -1708,7 +1717,7 @@
       showFormError(t("form.errorRequired"));
       return;
     }
-    if (p.operator === "Other" && !p.operatorOther) {
+    if (p.operator === "Other" && (!p.operatorOther || p.operatorOther === "…")) {
       showFormError(t("form.errorOther"));
       return;
     }
@@ -1718,6 +1727,7 @@
     for (var i = 0; i < list.length; i++) {
       if (list[i].id === p.id) idx = i;
     }
+    if (!companion.beforeEdit(next, list[idx], p)) return;
     if (idx >= 0) list[idx] = p;
     else list.push(p);
     next.purchases = list;
@@ -1736,6 +1746,7 @@
     var ok = global.confirm(t("import.deleteConfirm", { shop: p.shop }));
     if (!ok) return;
     var next = cloneStore(state.store);
+    companion.remove(next, id);
     next.purchases = next.purchases.filter(function (row) { return row.id !== id; });
     if (!commitStore(next)) return;
     render();
@@ -1747,7 +1758,7 @@
       purchases: (store.purchases || []).slice(),
       departureDate: store.departureDate || "",
       airport: store.airport || "",
-      checks: Object.assign({}, store.checks || {}),
+      checks: Object.assign(Object.create(null), store.checks || {}),
       groupBy: store.groupBy || "date"
     };
   }
@@ -1995,18 +2006,20 @@
     var next = cloneStore(state.store);
     if (mode === "replace") {
       next.purchases = incoming.slice();
-      if (extras.departureDate) next.departureDate = extras.departureDate;
-      if (extras.airport) next.airport = extras.airport;
-      if (extras.checks) next.checks = extras.checks;
+      next.departureDate = extras.departureDate || "";
+      next.airport = extras.airport || "";
+      next.checks = extras.checks || {};
       if (extras.groupBy) next.groupBy = extras.groupBy;
     } else {
-      var existingIds = {};
+      companion.mergeTrips(next, extras.checks);
+      var existingIds = Object.create(null);
       var merged = next.purchases.slice();
       var i;
       for (i = 0; i < merged.length; i++) existingIds[merged[i].id] = true;
       for (i = 0; i < incoming.length; i++) {
         var row = Object.assign({}, incoming[i]);
         if (existingIds[row.id]) row.id = newId();
+        companion.mergeRow(next, extras.checks, incoming[i].id, row.id);
         existingIds[row.id] = true;
         merged.push(row);
       }
@@ -2027,7 +2040,7 @@
       openRecoveryModal();
       return;
     }
-    if (!state.store.purchases.length && !hasRecoveryResidue()) {
+    if (!state.store.purchases.length && !state.store.checks["jtf:trips"] && !hasRecoveryResidue()) {
       global.alert(t("clear.empty"));
       return;
     }
@@ -2154,7 +2167,7 @@
     }
     for (i = 0; i < list.length; i++) {
       p = list[i];
-      if (p.refundMethod !== "cash") continue;
+      if (p.refundMethod !== "cash" || p.status === "refund_received") continue;
       meta = api.metaByPurchaseName ? api.metaByPurchaseName(p.operator) : null;
       nets = airport && api.networksForAirport ? api.networksForAirport(airportId) : (airportId ? [] : null);
       msg = "";
@@ -2189,7 +2202,7 @@
 
     var checks = state.store.checks || {};
     el.checklistList.innerHTML = items.map(function (item) {
-      var on = !!checks[item.id];
+      var on = !!checks[companion.checkKey(item.id)];
       return (
         '<li class="checklist-item' + (on ? " is-done" : "") + '">' +
         '<label><input type="checkbox" data-check-id="' + escapeHtml(item.id) + '"' +
@@ -2209,6 +2222,7 @@
     var next = cloneStore(state.store);
     if (el.fieldDeparture) next.departureDate = el.fieldDeparture.value || "";
     if (el.fieldAirport) next.airport = el.fieldAirport.value || "";
+    companion.syncTrip(next);
     if (!commitStore(next)) return;
     renderChecklist();
     render();
@@ -2394,6 +2408,7 @@
 
   function init() {
     bindElements();
+    companion.bind();
     if (i18n().applyStatic) i18n().applyStatic(document);
     if (el.langSelect) {
       var current = i18n().getLang ? i18n().getLang() : "zh";
@@ -2439,7 +2454,9 @@
     el.shop.addEventListener("input", updateEstimateBox);
     el.refundMethod.addEventListener("change", updateEstimateBox);
     el.feePercent.addEventListener("input", updateEstimateBox);
-    if (el.status) el.status.addEventListener("change", syncRegisteredFromStatus);
+    if (el.status) el.status.addEventListener("change", function () {
+      if (el.status.value !== "customs_done") syncRegisteredFromStatus();
+    });
     if (el.registeredYes) el.registeredYes.addEventListener("change", onRegisteredChoice);
     if (el.registeredNo) el.registeredNo.addEventListener("change", onRegisteredChoice);
     el.btnTax10.addEventListener("click", function () { applyTaxHelper(10); });
@@ -2503,8 +2520,8 @@
         }
         var next = cloneStore(state.store);
         if (!next.checks) next.checks = {};
-        if (box.checked) next.checks[box.getAttribute("data-check-id")] = true;
-        else delete next.checks[box.getAttribute("data-check-id")];
+        if (box.checked) next.checks[companion.checkKey(box.getAttribute("data-check-id"))] = true;
+        else delete next.checks[companion.checkKey(box.getAttribute("data-check-id"))];
         if (!commitStore(next)) return;
         renderChecklist();
       });
@@ -2539,12 +2556,13 @@
 
     global.addEventListener("hashchange", function () {
       var h = (location.hash || "").replace(/^#/, "");
-      if (h === "operators" || h === "purchases" || h === "checklist" || h === "settings") setTab(h, true);
+      if (!h) setTab("purchases", true);
+      else if (companion.tab(h) || h === "operators" || h === "purchases" || h === "checklist" || h === "settings") setTab(h, true);
     });
 
     render();
     var initialTab = (location.hash || "").replace(/^#/, "");
-    setTab(initialTab === "operators" || initialTab === "checklist" || initialTab === "settings" ? initialTab : "purchases", true);
+    setTab(companion.tab(initialTab) || initialTab === "operators" || initialTab === "checklist" || initialTab === "settings" ? initialTab : "purchases", true);
   }
 
   if (document.readyState === "loading") {
