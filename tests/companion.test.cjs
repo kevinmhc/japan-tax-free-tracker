@@ -58,7 +58,10 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
     input("q-amount","2180");input("q-eight","1080");
     assert.equal(+get("q-tax").value,180);
     get("q-tax").value="180";
+    input("q-net","151");input("q-fx","0.05");input("q-currency","HKD");
     submit("jc-quick");
+    assert.match(view.rows()[0].notes,/HKD 101.45/);
+    assert.equal(view.rows()[0].receivedYen,null);
     assert.equal(view.rows().length,1);
     assert.equal(view.rows()[0].trip,"Kyoto");
     click("customs:0");
