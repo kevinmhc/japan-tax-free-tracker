@@ -25,7 +25,7 @@
       "tab.checklist": "離境清單",
       "tab.operators": "退稅公司",
 
-      "banner": "托運行李前，先在海關機或 Visit Japan Web 完成核對。",
+      "banner": "托運行李前，先在海關機完成核對。",
 
       "deadlines.title": "即將到期",
       "totals.title": "合計",
@@ -42,8 +42,8 @@
       "checklist.date": "離境日期",
       "checklist.airport": "離境機場",
       "checklist.select": "請選擇…",
-      "checklist.kioskTitle": "過海關機／Visit Japan Web（托運行李前）",
-      "checklist.kioskBody": "離境當日喺寄艙之前，先喺海關機或 Visit Japan Web 完成核對。",
+      "checklist.kioskTitle": "過海關機（托運行李前）",
+      "checklist.kioskBody": "離境當日喺寄艙之前，先喺海關機完成核對。",
       "checklist.unreg": "未登記 · {shop}",
       "checklist.deadline": "登記期限 {date}",
       "checklist.noDeadline": "未有自動登記期限",
@@ -129,8 +129,8 @@
       "form.errorRequired": "請填寫店舖、日期、金額、稅額同業者。",
       "form.errorOther": "請輸入業者名稱，或改喺名單揀一間。",
       "form.estimateNeedTax": "填咗稅額之後會顯示估計淨退稅。",
-      "form.estimateActual": "已確認實收未記錄。估計唔係實收金額。",
-      "form.statusHelp": "改狀態會一齊更新「已向業者登記」。已過海關或已退稅唔會因為揀「唔係」而退回。已退稅唔係實收金額。",
+      "form.estimateActual": "到「退款」記錄實收。估計唔係實收金額。",
+      "form.statusHelp": "已過海關後仍可獨立更新登記狀態。已退稅唔係實收金額。",
       "form.select": "請選擇…",
 
       "status.not_registered": "未登記",
@@ -304,7 +304,7 @@
       "tab.checklist": "Checklist",
       "tab.operators": "Operators",
 
-      "banner": "Do the customs kiosk or Visit Japan Web check before you drop your bags.",
+      "banner": "Do the customs kiosk check before you drop your bags.",
 
       "deadlines.title": "Upcoming deadlines",
       "totals.title": "Totals",
@@ -321,8 +321,8 @@
       "checklist.date": "Departure date",
       "checklist.airport": "Departure airport",
       "checklist.select": "Select…",
-      "checklist.kioskTitle": "Customs kiosk / Visit Japan Web (before bag drop)",
-      "checklist.kioskBody": "Do the customs kiosk or Visit Japan Web check before you drop your bags on departure day.",
+      "checklist.kioskTitle": "Customs kiosk (before bag drop)",
+      "checklist.kioskBody": "Do the customs kiosk check before you drop your bags on departure day.",
       "checklist.unreg": "Not registered · {shop}",
       "checklist.deadline": "Registration deadline {date}",
       "checklist.noDeadline": "No automatic registration deadline",
@@ -408,8 +408,8 @@
       "form.errorRequired": "Please fill shop, date, amount, tax and operator.",
       "form.errorOther": "Please enter the operator name, or pick one from the list.",
       "form.estimateNeedTax": "The estimated net refund appears after you enter the tax.",
-      "form.estimateActual": "Confirmed actual is not recorded. The estimate is not the amount received.",
-      "form.statusHelp": "Changing the status also updates registration. Customs done and Refund received are not cleared by choosing No. Refund received is not the amount received.",
+      "form.estimateActual": "Record confirmed amounts in Refunds. The estimate is not the amount received.",
+      "form.statusHelp": "After customs, registration can still be updated separately. Refund received is not the amount received.",
       "form.select": "Select…",
 
       "status.not_registered": "Not registered",
