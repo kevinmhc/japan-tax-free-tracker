@@ -979,6 +979,8 @@ if (!existsSync(stagingScript) || !existsSync(stagingBuild)) {
   assert(builtIndex.includes('<script src="staging-uat.js"></script>'), "publish copy injects the staging script");
   assert(existsSync(join(stagingOut, "staging-uat.js")), "publish copy includes the staging script file");
   assert(existsSync(join(stagingOut, "jtr-qr.png")), "publish copy includes the synthetic QR fixture");
+  assert(existsSync(join(stagingOut, "receipt-parser.js")), "publish copy includes receipt-parser.js");
+  assert(existsSync(join(stagingOut, "companion.js")) && existsSync(join(stagingOut, "companion.css")) && existsSync(join(stagingOut, "sw.js")), "publish copy includes companion assets and the service worker");
   const rootAfterBuild = readFileSync(join(SITE_ROOT, "index.html"), "utf8");
   assert(!rootAfterBuild.includes("staging-uat.js"), "the build does not modify the repository root index.html");
   rmSync(stagingOut, { recursive: true, force: true });

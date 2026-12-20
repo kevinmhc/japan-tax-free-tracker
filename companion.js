@@ -28,7 +28,14 @@
     }
     return total;
   }
-  if (typeof module !== "undefined") module.exports = {truePrice,readTotal};
+  function offlineHostAllowed(hostname) {
+    const host = String(hostname || "").trim().toLowerCase().replace(/\.$/, "");
+    if (!host) return false;
+    if (host === "japan-tax-free-tracker-staging.pages.dev") return true;
+    if (host.endsWith(".japan-tax-free-tracker-staging.pages.dev")) return true;
+    return !host.endsWith(".pages.dev") && host !== "pages.dev";
+  }
+  if (typeof module !== "undefined") module.exports = {truePrice,readTotal,offlineHostAllowed};
   root.createCompanion = function (api) {
     const {state,el,$,isEn,escapeHtml:e,cloneStore,commitStore,render,setTab,newId,
       openSheet,openScan,todayIso,computeTax,customsDeadline,daysUntil,formatYen:yen,
@@ -290,7 +297,8 @@
     const newTripSelected=()=>el.trip.value===NEW_TRIP;
     let manualTrip=false, unassignedDate="";
     const dirtyFields=new Set();
-    let applyingReceipt=false, lastParsed=null, receiptPhoto="", receiptPreview="", quickManualTrip=false, pendingSplit=null, quickDraft=null, skipQuickCapture=false;
+    let applyingReceipt=false, lastParsed=null, receiptPhoto="", receiptPreview="", photoPreviewOnly=false, quickManualTrip=false, pendingSplit=null, quickDraft=null, skipQuickCapture=false;
+    const PHOTO_STORE_MAX=300000;
     const WARN_TEXT={
       shop_conflict:["店名互相矛盾","Shop names conflict"],
       date_conflict:["購買日期互相矛盾","Purchase dates conflict"],
@@ -339,7 +347,7 @@
       box.innerHTML=notes.map(note=>`<span class="q-badge">${e(note)}</span>`).join("");
     }
     function showPhoto() {
-      const img=$("q-preview"), clear=$("q-photo-clear");
+      const img=$("q-preview"), clear=$("q-photo-clear"), note=$("q-photo-note");
       if(!img || typeof img!=="object") return;
       if(receiptPreview) {
         img.src=receiptPreview;
@@ -350,6 +358,18 @@
         img.hidden=true;
         if(clear) clear.hidden=true;
       }
+      if(note) {
+        note.hidden=!photoPreviewOnly;
+        note.textContent=photoPreviewOnly?l("相片太大，只作預覽，唔會儲存或寫入備份。","Photo is too large to store. Preview only; it will not be saved or backed up."):"";
+      }
+    }
+    function clearPhoto() {
+      receiptPhoto="";
+      photoPreviewOnly=false;
+      if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
+      receiptPreview="";
+      if($("q-photo")) $("q-photo").value="";
+      showPhoto();
     }
     function currentSplit() {
       const amount=+val("q-amount"), eight=+val("q-eight");
@@ -456,6 +476,7 @@
       dirtyFields.clear();
       lastParsed=null;
       receiptPhoto="";
+      photoPreviewOnly=false;
       if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
       receiptPreview="";
       quickManualTrip=false;
@@ -540,12 +561,13 @@
       <button class="jc-main">${l("記錄交易及估價備註","Save purchase with price note")}</button>
       <small>${l("按原簽賬額計費及回贈，空白當 0%。未計退款匯差或回贈扣回。計價假設唔會當成實收。","Fees and rewards use gross spend, blank = 0%. Excludes refund FX differences and reward reversals. Estimates are never receipts.")}</small></details>
       <details class="jc-box" id="q-receipt"><summary>${l("讀取收據","Read receipt")}</summary>
-      <small>${l("相片只留喺呢部裝置。可貼上 iPhone 原況文字或 Google Lens 文字，再核對後先儲存。","The photo stays on this device. Paste Live Text or Lens text, then check the fields before saving.")}</small>
+      <small id="q-photo-disclose">${l("相片只留喺呢部裝置，可能會儲存喺本機並寫入 JSON 備份。可以隨時移除，唔保留相片都可以貼上文字讀取。","The photo stays on this device. It may be stored locally and included in JSON backups. You can remove it anytime and still paste text to read the receipt.")}</small>
       <div class="q-photo-row">
         <label class="q-photo-btn">${l("附加相片","Attach photo")}<input id="q-photo" type="file" accept="image/*"></label>
         <button type="button" id="q-photo-clear" data-do="clear-photo" hidden>${l("移除相片","Remove photo")}</button>
       </div>
       <img id="q-preview" class="q-preview" alt="${l("收據預覽","Receipt preview")}" hidden>
+      <small id="q-photo-note" hidden></small>
       <textarea id="q-text" aria-label="${l("收據文字","Receipt text")}" placeholder="${l("貼上收據文字","Paste receipt text")}"></textarea>
       ${btn("read",l("帶入建議","Fill suggestions"))}</details></details></form>`;
     }
@@ -781,7 +803,8 @@
         canvas.height=Math.max(1, Math.round(bitmap.height*scale));
         canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
         const data=canvas.toDataURL("image/jpeg",0.72);
-        receiptPhoto=data.length<=450000?data:"";
+        photoPreviewOnly=data.length>PHOTO_STORE_MAX;
+        receiptPhoto=photoPreviewOnly?"":data;
         showPhoto();
         if(typeof root.TextDetector==="function") {
           const parts=await new root.TextDetector().detect(bitmap);
@@ -905,13 +928,7 @@
           $("q-calc").open=true;
           $("q-amount").focus();
         }
-        if(a==="clear-photo") {
-          receiptPhoto="";
-          if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
-          receiptPreview="";
-          if($("q-photo")) $("q-photo").value="";
-          showPhoto();
-        }
+        if(a==="clear-photo") clearPhoto();
         if(a==="read") {
           const parsed=parseReceiptText($("q-text")?$("q-text").value:"");
           applyParsedReceipt(parsed);
@@ -921,9 +938,11 @@
         }
         if(["quick","operators","checklist","home"].includes(a)) setTab(a);
       });
-      if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith(".pages.dev")) {
-        navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready)
-          .then(()=>{offline=true;offlineNote();}).catch(()=>{offline=false;offlineNote();});
+      if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && offlineHostAllowed(location.hostname)) {
+        navigator.serviceWorker.register("./sw.js").then(reg=>{
+          reg.update().catch(()=>{});
+          return navigator.serviceWorker.ready;
+        }).then(()=>{offline=true;offlineNote();}).catch(()=>{offline=false;offlineNote();});
       }
     }
     function show(name) {

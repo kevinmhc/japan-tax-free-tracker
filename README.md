@@ -18,7 +18,7 @@ Departure confirmation is per receipt. Completing the checklist alone never mark
 
 Storage stays v2. Receipt metadata uses checks["jtf:receipt:" + id], profiles use checks["jtf:trips"], and the active label uses checks["jtf:active"]. This dictionary survives a normal v7 save. Older versions do not display or maintain these entries. Export a backup before switching versions. On merge, duplicate receipt IDs are reassigned with their metadata and local same-name trip profiles take priority. Replace imports the backup settings. No new account, payment collection, registration submission, notifications or external OCR service.
 
-Offline use requires one successful secure online load and a ready message on Home. Cache scope is limited to this static app shell. External links require internet. File URLs and isolated pages.dev staging omit offline installation. Bump the service worker cache version and URL list together with any asset update. Close old tabs to activate a new release.
+Offline use requires one successful secure online load and a ready message on Home. Cache scope is limited to this static app shell. External links require internet. File URLs omit offline installation. The designated staging host japan-tax-free-tracker-staging.pages.dev may install the same static shell cache; unrelated pages.dev preview hosts stay excluded. Bump the service worker cache version and URL list together with any asset update. Close old tabs to activate a new release.
 
 ### Source checkpoints
 

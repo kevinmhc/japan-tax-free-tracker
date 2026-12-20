@@ -247,3 +247,4 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
   border-radius:13px; background:var(--fill); border:1px solid var(--separator);
 }
 #q-receipt textarea { min-height:88px; resize:vertical }
+#q-photo-note { color:var(--warning); font-weight:600 }
