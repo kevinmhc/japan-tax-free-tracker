@@ -674,6 +674,27 @@ button { cursor: pointer; }
   box-sizing: border-box;
 }
 
+#new-trip-field .trip-dates .field {
+  border-top: 0;
+  padding: 0;
+  margin: 0;
+}
+
+#new-trip-field .trip-dates input[type="date"] {
+  padding: 8px 6px;
+  font-size: 13px;
+  min-height: 44px;
+}
+
+#new-trip-field .trip-dates input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0;
+}
+
+#new-trip-field .trip-dates input[type="date"]::-webkit-datetime-edit {
+  padding: 0;
+}
+
 .trip-error,
 #new-trip-error {
   margin: 8px 0 0;

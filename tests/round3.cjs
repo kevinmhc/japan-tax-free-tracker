@@ -154,6 +154,11 @@ const SAMPLE = {
       const start = await page.locator("#new-trip-start").boundingBox();
       const end = await page.locator("#new-trip-end").boundingBox();
       assert.ok(Math.abs(start.y - end.y) <= 2, "Full Add trip dates should sit side by side");
+      const startLabel = await page.locator("#new-trip-start-label").boundingBox();
+      const endLabel = await page.locator("#new-trip-end-label").boundingBox();
+      assert.ok(startLabel && endLabel);
+      assert.ok(Math.abs(startLabel.y - endLabel.y) <= 1, "Full Add trip date labels should share the same top");
+      assert.equal(await page.locator("#new-trip-field .trip-dates .field").evaluateAll(nodes => nodes.every(n => getComputedStyle(n).borderTopWidth === "0px")), true);
       await page.fill("#field-shop", "Full Trip Shop");
       await page.fill("#field-amount", "9000");
       await page.fill("#field-tax", "818");
