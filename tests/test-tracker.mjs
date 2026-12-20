@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
 /** Bump together with every cache-busted asset reference in index.html. */
-const EXPECTED_ASSET_VERSION = "9";
+const EXPECTED_ASSET_VERSION = "10";
 const unitOnly = process.argv.includes("--unit");
 
 const API = require(join(SITE_ROOT, "app.js"));
@@ -1022,6 +1022,8 @@ assert(indexHtml.includes("app.js?v=" + EXPECTED_ASSET_VERSION), "index cache-bu
 assert(indexHtml.includes("operators-data.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts operators-data.js?v=" + EXPECTED_ASSET_VERSION);
 assert(indexHtml.includes("i18n.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts i18n.js?v=" + EXPECTED_ASSET_VERSION);
 assert(indexHtml.includes("jsqr.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts jsqr.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("receipt-parser.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts receipt-parser.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.indexOf("receipt-parser.js?v=" + EXPECTED_ASSET_VERSION) < indexHtml.indexOf("companion.js?v=" + EXPECTED_ASSET_VERSION), "receipt parser loads before companion UI");
 assert(indexHtml.includes('rel="apple-touch-icon"') && indexHtml.includes("apple-touch-icon.png"), "index links apple-touch-icon with a relative path");
 assert(indexHtml.includes('rel="manifest"') && indexHtml.includes("manifest.webmanifest"), "index links manifest.webmanifest with a relative path");
 assert(indexHtml.includes("apple-mobile-web-app-capable") && indexHtml.includes("apple-mobile-web-app-status-bar-style") && indexHtml.includes("apple-mobile-web-app-title"), "index has iOS web-app meta tags");

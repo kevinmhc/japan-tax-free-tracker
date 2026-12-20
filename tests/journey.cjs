@@ -35,8 +35,12 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-date-qr")));
-  assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt")));
+  assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9-quick-company"))),false);
+  assert.equal(await p.evaluate(async()=>{
+    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt")));
+    return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
+  }),true);
   await ctx.setOffline(true);
   await p.reload();
   for(const [dest,selector] of [["trip","[data-do=new-trip]"],["price","#q-net"],["receipt","#q-text"],["settings","#btn-export"],["purchases","#view-purchases"]]){
@@ -81,6 +85,7 @@ const server=createServer((req,res)=>{
   await p.click('[data-do="calculator"]');
   await p.click("#q-tools > details:last-child summary");
   await p.fill("#q-text","小計 10000\n合計 ￥１１，０００");
+  await p.fill("#q-amount","");
   await p.click('[data-do="read"]');
   assert.equal(await p.inputValue("#q-amount"),"11000");
   await p.fill("#q-net","800");

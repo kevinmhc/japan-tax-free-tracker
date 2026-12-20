@@ -114,6 +114,10 @@ body::before {
 .jc-top { justify-content:flex-start }
 .jc-top #menu-open { display:grid; place-items:center; flex:0 0 44px; padding:0 }
 #jc-scope { min-width:0; margin-right:auto }
+@media (max-width: 360px) {
+  #jc-scope { padding-inline: 10px; font-size: 12px; }
+  #jc-scope::before { margin-right: 4px; }
+}
 #tab-operators { flex:none; max-width:43% }
 #jc-menu {
   width:min(92vw,390px); max-height:calc(94dvh - var(--safe-top) - var(--safe-bottom));
@@ -218,3 +222,28 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
   flex:1; min-width:0; margin:0; border:0; background:transparent;
   min-height:44px; padding:0 8px; text-align:right; color:var(--label); font-size:16px;
 }
+#jc-quick .q-review, #jc-quick #q-day.q-review {
+  box-shadow:inset 0 0 0 2px var(--warning);
+  background:var(--warning-soft);
+}
+#jc-quick .q-filled { box-shadow:inset 0 0 0 1px var(--accent); }
+.q-warn { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+.q-badge {
+  display:inline-flex; align-items:center; max-width:100%;
+  padding:6px 10px; border-radius:999px; background:var(--warning-soft);
+  color:var(--label); font-size:12px; font-weight:600; line-height:1.3;
+}
+.q-photo-row { display:flex; gap:8px; align-items:center }
+.q-photo-btn {
+  position:relative; overflow:hidden; flex:1; min-width:0;
+  display:flex; align-items:center; justify-content:center;
+  min-height:44px; border:1px solid var(--separator); border-radius:13px;
+  background:var(--fill-strong); color:var(--accent); font-weight:600;
+}
+.q-photo-btn input { position:absolute; inset:0; opacity:0; cursor:pointer }
+#q-photo-clear { width:auto; flex:none; padding-inline:12px }
+.q-preview {
+  display:block; width:100%; max-height:160px; object-fit:contain;
+  border-radius:13px; background:var(--fill); border:1px solid var(--separator);
+}
+#q-receipt textarea { min-height:88px; resize:vertical }

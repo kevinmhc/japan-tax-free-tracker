@@ -262,6 +262,8 @@
     var date = raw.date != null ? String(raw.date).trim() : "";
     var amount = toYenInt(raw.amount);
     var tax = toYenInt(raw.tax);
+    var gross8 = raw.gross8 == null || raw.gross8 === "" ? null : toYenInt(raw.gross8);
+    var gross10 = raw.gross10 == null || raw.gross10 === "" ? null : toYenInt(raw.gross10);
     var operator = raw.operator != null ? String(raw.operator).trim() : "";
     var operatorOther = raw.operatorOther != null ? String(raw.operatorOther).trim() : "";
     var registered = !!raw.registered;
@@ -308,6 +310,12 @@
       refundMethod: refundMethod,
       feePercent: feePercent
     };
+    if (gross8 !== null && Number.isSafeInteger(gross8) && gross8 <= amount) purchase.gross8 = gross8;
+    if (gross10 !== null && Number.isSafeInteger(gross10) && gross10 <= amount) purchase.gross10 = gross10;
+    if (purchase.gross8 != null && purchase.gross10 != null && purchase.gross8 + purchase.gross10 !== amount) {
+      delete purchase.gross8;
+      delete purchase.gross10;
+    }
     return purchase;
   }
 
@@ -1748,6 +1756,7 @@
       if (list[i].id === p.id) idx = i;
     }
     if (!companion.beforeEdit(next, list[idx], p)) return;
+    companion.keepReceiptExtras(p, list[idx] || null);
     if (idx >= 0) list[idx] = p;
     else list.push(p);
     companion.revealPurchase(next, p.trip);

@@ -139,6 +139,7 @@
         if(!confirm(l("改狀態會清除已記錄嘅實收。繼續？","Changing status clears the recorded amount. Continue?"))) return false;
         delete m.actual;
       }
+      if(!old && receiptPhoto) m.photo=receiptPhoto;
       if(p.status==="customs_done") {
         m.pending=el.registeredNo.checked;
         p.registered=!m.pending;
@@ -288,6 +289,179 @@
     const NEW_TRIP=" ";
     const newTripSelected=()=>el.trip.value===NEW_TRIP;
     let manualTrip=false, unassignedDate="";
+    const dirtyFields=new Set();
+    let applyingReceipt=false, lastParsed=null, receiptPhoto="", receiptPreview="", quickManualTrip=false, pendingSplit=null, quickDraft=null, skipQuickCapture=false;
+    const WARN_TEXT={
+      shop_conflict:["店名互相矛盾","Shop names conflict"],
+      date_conflict:["購買日期互相矛盾","Purchase dates conflict"],
+      total_unresolved:["合計未能確認","Total could not be confirmed"],
+      tax_conflict:["稅額互相矛盾","Tax amounts conflict"],
+      tax_invalid:["稅額大過總額","Tax exceeds the total"],
+      gross8_conflict:["8%含稅額互相矛盾","8% amounts conflict"],
+      gross10_conflict:["10%含稅額互相矛盾","10% amounts conflict"],
+      split_mismatch:["8%同10%含稅額與合計不符","8% and 10% amounts do not match the total"]
+    };
+    function parseReceiptText(text) {
+      const api=root.JTFReceipt;
+      if(api && typeof api.parseReceipt==="function") return api.parseReceipt(text, readTotal);
+      const total=readTotal(text);
+      return {shop:null,date:null,total,tax:null,gross8:null,gross10:null,
+        confidence:{shop:"missing",date:"missing",total:total==null?"missing":"high",tax:"missing",gross8:"missing",gross10:"missing"},
+        warnings:total==null && /(?:総合計|合計|お買上げ?金額|total)/i.test(String(text||""))?["total_unresolved"]:[]};
+    }
+    function markDirty(id) {
+      if(!applyingReceipt && id) dirtyFields.add(id);
+    }
+    function canFill(id, current) {
+      if(id==="q-date") return !dirtyFields.has(id);
+      return !String(current||"").trim();
+    }
+    function setField(id, value) {
+      const node=$(id);
+      if(!node || value==null || value==="") return;
+      node.value=String(value);
+    }
+    function paintReview(parsed) {
+      const map={shop:"q-shop",date:"q-date",total:"q-amount",tax:"q-tax",gross8:"q-eight"};
+      for(const [field,id] of Object.entries(map)) {
+        const node=$(id);
+        if(!node?.classList) continue;
+        node.classList.toggle("q-review", parsed?.confidence?.[field]==="review");
+        node.classList.toggle("q-filled", parsed?.confidence?.[field]==="high");
+      }
+      $("q-day")?.classList?.toggle("q-review", parsed?.confidence?.date==="review");
+      const box=$("q-warn");
+      if(!box) return;
+      const notes=(parsed?.warnings||[]).map(code=>WARN_TEXT[code]).filter(Boolean).map(([zh,en])=>l(zh,en));
+      if(parsed?.confidence?.shop==="review") notes.unshift(l("請核對店名","Check the shop name"));
+      if(parsed?.confidence?.date==="review") notes.unshift(l("請核對購買日","Check the purchase date"));
+      box.hidden=!notes.length;
+      box.innerHTML=notes.map(note=>`<span class="q-badge">${e(note)}</span>`).join("");
+    }
+    function showPhoto() {
+      const img=$("q-preview"), clear=$("q-photo-clear");
+      if(!img || typeof img!=="object") return;
+      if(receiptPreview) {
+        img.src=receiptPreview;
+        img.hidden=false;
+        if(clear) clear.hidden=false;
+      } else {
+        img.removeAttribute?.("src");
+        img.hidden=true;
+        if(clear) clear.hidden=true;
+      }
+    }
+    function currentSplit() {
+      const amount=+val("q-amount"), eight=+val("q-eight");
+      if(val("q-rate")!=="mixed" || !valid(amount) || !val("q-eight") || !valid(eight) || eight>amount) return null;
+      return {amount, gross8:eight, gross10:amount-eight};
+    }
+    function captureQuickDraft() {
+      if(skipQuickCapture || !$("q-shop")) return;
+      quickDraft={
+        shop:val("q-shop"), amount:val("q-amount"), tax:$("q-tax")?val("q-tax"):"",
+        rate:$("q-rate")?val("q-rate"):"10%", eight:$("q-eight")?val("q-eight"):"",
+        date:val("q-date"), trip:$("q-trip")?val("q-trip"):"", operator:$("q-operator")?val("q-operator"):"",
+        other:$("q-other")?val("q-other"):"", text:$("q-text")?$("q-text").value:"",
+        toolsOpen:!!$("q-tools")?.open, receiptOpen:!!$("q-text")?.closest?.("details")?.open,
+        taxOpen:$("q-options-tax") && !$("q-options-tax").hidden,
+        calcOpen:!!$("q-calc")?.open
+      };
+    }
+    function restoreQuickDraft() {
+      if(!quickDraft || !$("q-shop")) {
+        showPhoto();
+        paintReview(lastParsed);
+        return;
+      }
+      applyingReceipt=true;
+      setField("q-shop", quickDraft.shop);
+      setField("q-amount", quickDraft.amount);
+      setField("q-date", quickDraft.date);
+      if($("q-trip") && quickDraft.trip) {
+        $("q-trip").innerHTML=tripOptions(quickDraft.date, quickDraft.trip);
+        $("q-trip").value=quickDraft.trip;
+      }
+      if($("q-operator")) $("q-operator").value=quickDraft.operator;
+      if($("q-other")) {
+        $("q-other").value=quickDraft.other;
+        $("q-other").hidden=quickDraft.operator!=="Other";
+      }
+      if($("q-text")) $("q-text").value=quickDraft.text;
+      if($("q-tools") && "open" in $("q-tools")) $("q-tools").open=quickDraft.toolsOpen;
+      const receiptBox=$("q-text")?.closest?.("details");
+      if(receiptBox && typeof receiptBox==="object") receiptBox.open=quickDraft.receiptOpen;
+      if($("q-calc") && "open" in $("q-calc")) $("q-calc").open=quickDraft.calcOpen;
+      if(quickDraft.taxOpen && $("q-options-tax")) {
+        $("q-options-tax").hidden=false;
+        $("q-toggle")?.setAttribute("aria-expanded","true");
+      }
+      if($("q-rate")) $("q-rate").value=quickDraft.rate||"10%";
+      setField("q-eight", quickDraft.eight);
+      if(quickDraft.tax) setField("q-tax", quickDraft.tax);
+      applyingReceipt=false;
+      text("q-day-label", dateCaption(val("q-date")));
+      calculate(quickDraft.rate==="mixed"?"q-eight":"q-amount");
+      if($("q-rate")) $("q-rate").value=quickDraft.rate||"10%";
+      if(quickDraft.eight) setField("q-eight", quickDraft.eight);
+      if(quickDraft.tax) setField("q-tax", quickDraft.tax);
+      if($("q-mixed")) $("q-mixed").hidden=val("q-rate")!=="mixed";
+      showPhoto();
+      paintReview(lastParsed);
+    }
+    function applyParsedReceipt(parsed) {
+      lastParsed=parsed;
+      applyingReceipt=true;
+      if(parsed.shop && canFill("q-shop", val("q-shop"))) setField("q-shop", parsed.shop);
+      if(parsed.date && canFill("q-date", val("q-date"))) {
+        setField("q-date", parsed.date);
+        text("q-day-label", dateCaption(parsed.date));
+        if($("q-trip") && !quickManualTrip) $("q-trip").innerHTML=tripOptions(parsed.date, "auto");
+      }
+      if(parsed.total!=null && canFill("q-amount", val("q-amount"))) setField("q-amount", parsed.total);
+      const mixed=parsed.gross8!=null && parsed.gross10!=null;
+      if(mixed && canFill("q-eight", val("q-eight"))) {
+        $("q-rate").value="mixed";
+        setField("q-eight", parsed.gross8);
+        $("q-options-tax").hidden=false;
+        $("q-toggle").setAttribute("aria-expanded","true");
+      }
+      if(parsed.tax!=null && canFill("q-tax", val("q-tax"))) {
+        if(!mixed) $("q-rate").value="manual";
+        setField("q-tax", parsed.tax);
+        $("q-options-tax").hidden=false;
+        $("q-toggle").setAttribute("aria-expanded","true");
+      }
+      applyingReceipt=false;
+      calculate(mixed?"q-eight":parsed.tax!=null?"q-tax":"q-amount");
+      if(mixed && !dirtyFields.has("q-eight")) {
+        $("q-rate").value="mixed";
+        setField("q-eight", parsed.gross8);
+        $("q-mixed").hidden=false;
+      }
+      if(parsed.tax!=null && !dirtyFields.has("q-tax")) setField("q-tax", parsed.tax);
+      updateQuickTrip("q-date");
+      paintReview(parsed);
+    }
+    function keepReceiptExtras(p, old) {
+      if(old && old.amount===p.amount) {
+        if(old.gross8!=null) p.gross8=old.gross8;
+        if(old.gross10!=null) p.gross10=old.gross10;
+      } else if(!old && pendingSplit && pendingSplit.amount===p.amount) {
+        p.gross8=pendingSplit.gross8;
+        p.gross10=pendingSplit.gross10;
+      }
+    }
+    function clearReceiptDraft() {
+      dirtyFields.clear();
+      lastParsed=null;
+      receiptPhoto="";
+      if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
+      receiptPreview="";
+      quickManualTrip=false;
+      pendingSplit=null;
+      quickDraft=null;
+    }
     function fillEditorTrip(purchase,override) {
       const folders=tripNames().filter(Boolean);
       el.trip.innerHTML=option("",unassigned(),false)+folders.map(name=>option(name,name,false)).join("")+
@@ -335,7 +509,7 @@
       <div id="q-mixed" hidden>${number(l("當中 8% 含稅額 ¥","8% portion incl. tax ¥"),"q-eight")}</div>
       <small>${l("估算稅額，以收據為準。","Check tax against your receipt.")}</small>
       </div>
-      <label class="q-day">
+      <label class="q-day" id="q-day">
         <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
         <span>${l("購買日","Purchase date")}</span>
         <strong id="q-day-label">${dateCaption(todayIso())}</strong>
@@ -350,6 +524,7 @@
         </select>
       </label>
       <input id="q-other" hidden maxlength="80" autocomplete="off" aria-label="${l("其他公司名稱","Company name")}" placeholder="${l("收據上嘅公司名稱","Company on receipt")}">
+      <div id="q-warn" class="q-warn" hidden></div>
       <button class="jc-main">${l("儲存","Save")}</button>
       </section>
       <details id="q-tools"><summary>${l("更多工具","More tools")}</summary>
@@ -364,10 +539,15 @@
       <output id="q-cost" aria-live="polite"></output>
       <button class="jc-main">${l("記錄交易及估價備註","Save purchase with price note")}</button>
       <small>${l("按原簽賬額計費及回贈，空白當 0%。未計退款匯差或回贈扣回。計價假設唔會當成實收。","Fees and rewards use gross spend, blank = 0%. Excludes refund FX differences and reward reversals. Estimates are never receipts.")}</small></details>
-      <details class="jc-box"><summary>${l("讀取收據總額","Read receipt total")}</summary>
-      ${typeof root.TextDetector==="function"?'<input id="q-photo" type="file" accept="image/*">':""}
-      <small>${l("貼上合計嗰行，再核對金額。","Paste the total line and check the amount.")}</small>
-      <textarea id="q-text" aria-label="${l("收據總額","Receipt total")}" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></details></form>`;
+      <details class="jc-box" id="q-receipt"><summary>${l("讀取收據","Read receipt")}</summary>
+      <small>${l("相片只留喺呢部裝置。可貼上 iPhone 原況文字或 Google Lens 文字，再核對後先儲存。","The photo stays on this device. Paste Live Text or Lens text, then check the fields before saving.")}</small>
+      <div class="q-photo-row">
+        <label class="q-photo-btn">${l("附加相片","Attach photo")}<input id="q-photo" type="file" accept="image/*"></label>
+        <button type="button" id="q-photo-clear" data-do="clear-photo" hidden>${l("移除相片","Remove photo")}</button>
+      </div>
+      <img id="q-preview" class="q-preview" alt="${l("收據預覽","Receipt preview")}" hidden>
+      <textarea id="q-text" aria-label="${l("收據文字","Receipt text")}" placeholder="${l("貼上收據文字","Paste receipt text")}"></textarea>
+      ${btn("read",l("帶入建議","Fill suggestions"))}</details></details></form>`;
     }
     function calculate(id) {
       const a=+val("q-amount"),r=val("q-rate"),eight=+val("q-eight");
@@ -408,6 +588,7 @@
         return alert(l("請核對 8% 含稅額","Check the 8% portion"));
       const operator=val("q-operator"),operatorOther=operator==="Other"?val("q-other"):"";
       if(full) {
+        pendingSplit=currentSplit();
         openSheet(null,scanned);
         if(!el.sheetRoot.hidden) {
           el.operator.value=operator;
@@ -429,7 +610,8 @@
         return alert(l("請輸入公司名稱","Enter the company name"));
       }
       const date=val("q-date"),operatorDeadline=operatorsApi().registrationDeadline(date,operator==="Other"?"":operator);
-      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date,trip,operator:operator||"Other",operatorOther:operator?operatorOther:"…",operatorDeadline,status:"not_registered"},true);
+      const split=currentSplit();
+      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date,trip,operator:operator||"Other",operatorOther:operator?operatorOther:"…",operatorDeadline,status:"not_registered",gross8:split?.gross8,gross10:split?.gross10},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
@@ -437,8 +619,15 @@
       revealPurchase(next,p.trip);
       next.purchases.push(p);
       next.checks[key(p.id)]=operator?{}:{draft:true};
-      markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":"));
-      if(save(next)) setTab("purchases");
+      if(receiptPhoto) next.checks[key(p.id)].photo=receiptPhoto;
+      markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":")||quickManualTrip);
+      if(save(next)) {
+        clearReceiptDraft();
+        skipQuickCapture=true;
+        render();
+        skipQuickCapture=false;
+        setTab("purchases");
+      }
     }
     function inbox(list) {
       const outstanding=list.filter(p=>p.status!=="refund_received" && !receipt(checks(),p.id).failed);
@@ -564,8 +753,10 @@
         [l("首頁","Home"),l("新增","Add"),l("退款","Refunds")][i];});
       $("view-home").innerHTML=home(list);
       $("view-trips").innerHTML=trips();
+      captureQuickDraft();
       $("view-quick").innerHTML=quick();
-      lastFolder=suggestedTrip(todayIso());
+      restoreQuickDraft();
+      lastFolder=suggestedTrip(val("q-date")||todayIso());
       $("view-inbox").innerHTML=inbox(visibleRows);
       $("airport-guide").innerHTML=departure(visibleRows);
       text("jc-scope",all()?l("我的行程","My trips"):tripTitle());
@@ -582,11 +773,22 @@
       let bitmap;
       try {
         bitmap=await createImageBitmap(file);
-        const parts=await new root.TextDetector().detect(bitmap);
-        if(!target.isConnected) return;
-        const result=parts.map(p=>p.rawValue).join("\n").trim();
-        if(!result) throw new Error("Empty receipt");
-        target.value=result;
+        if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
+        receiptPreview=URL.createObjectURL(file);
+        const canvas=document.createElement("canvas");
+        const scale=Math.min(1, 1280/Math.max(bitmap.width, bitmap.height));
+        canvas.width=Math.max(1, Math.round(bitmap.width*scale));
+        canvas.height=Math.max(1, Math.round(bitmap.height*scale));
+        canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+        const data=canvas.toDataURL("image/jpeg",0.72);
+        receiptPhoto=data.length<=450000?data:"";
+        showPhoto();
+        if(typeof root.TextDetector==="function") {
+          const parts=await new root.TextDetector().detect(bitmap);
+          if(!target?.isConnected) return;
+          const result=parts.map(p=>p.rawValue).join("\n").trim();
+          if(result && !target.value.trim()) target.value=result;
+        }
       } catch { alert(l("請改用貼上文字","Paste receipt text instead")); }
       finally { bitmap?.close(); }
     }
@@ -622,14 +824,19 @@
       });
       document.addEventListener("change",ev=>{
         if(ev.target.id==="q-operator") $("q-other").hidden=ev.target.value!=="Other";
+        if(ev.target.id==="q-trip") quickManualTrip=String(ev.target.value).startsWith(":");
         if(["q-date","q-trip"].includes(ev.target.id)) updateQuickTrip(ev.target.id);
+        if(ev.target.id==="q-date") markDirty("q-date");
         if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
         if(ev.target.id==="q-photo") photo(ev.target.files[0]);
       });
       document.addEventListener("input",ev=>{
         if(ev.target.id==="new-trip-name") updateEstimateBox();
         if(["q-fx","q-fee","q-reward","q-currency"].includes(ev.target.id)) lastFolder=quickTrip();
-        if(ev.target.closest("#jc-quick")) calculate(ev.target.id);
+        if(ev.target.closest("#jc-quick")) {
+          if(["q-shop","q-amount","q-tax","q-eight","q-rate","q-date"].includes(ev.target.id)) markDirty(ev.target.id);
+          calculate(ev.target.id);
+        }
         const form=ev.target.form;
         if(form?.hasAttribute("data-refund")) {
           ev.target.dataset.dirty="";
@@ -651,10 +858,10 @@
           $("jc-menu").close();
           if(dest==="trip") {
             setTab("trips");
-          } else if(dest==="price"||dest==="receipt") {
+          } else         if(dest==="price"||dest==="receipt") {
             setTab("quick");
             $("q-tools").open=true;
-            const section=dest==="price"?$("q-calc"):$("q-text").closest("details");
+            const section=dest==="price"?$("q-calc"):$("q-receipt");
             section.open=true;
             section.scrollIntoView({block:"start"});
           } else {
@@ -698,10 +905,19 @@
           $("q-calc").open=true;
           $("q-amount").focus();
         }
+        if(a==="clear-photo") {
+          receiptPhoto="";
+          if(receiptPreview && receiptPreview.startsWith("blob:")) URL.revokeObjectURL(receiptPreview);
+          receiptPreview="";
+          if($("q-photo")) $("q-photo").value="";
+          showPhoto();
+        }
         if(a==="read") {
-          const total=readTotal(val("q-text"));
-          if(!total) return alert(l("搵唔到合計，請手動輸入","No total found. Enter manually."));
-          $("q-amount").value=total; calculate("q-amount"); $("q-amount").focus();
+          const parsed=parseReceiptText($("q-text")?$("q-text").value:"");
+          applyParsedReceipt(parsed);
+          if(parsed.total==null && parsed.shop==null && parsed.date==null && parsed.tax==null && parsed.gross8==null && parsed.gross10==null && !parsed.warnings.length)
+            return alert(l("搵唔到可用資料，請手動輸入","No usable fields found. Enter them manually."));
+          ($("q-shop")||$("q-amount")).focus();
         }
         if(["quick","operators","checklist","home"].includes(a)) setTab(a);
       });
@@ -716,6 +932,6 @@
         if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
+    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit,keepReceiptExtras};
   };
 })(typeof window==="undefined"?globalThis:window);
