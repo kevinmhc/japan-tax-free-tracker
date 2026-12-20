@@ -1601,6 +1601,8 @@
       el.estimateBox.innerHTML = "<p>" + escapeHtml(t("form.estimateNeedTax")) + "</p>";
       return;
     }
+    var folder = companion.profileFor(el.trip.value.trim());
+    if (folder) draft.airportOverride = folder.airport || "";
     var est = estimateFor(draft);
     var net = formatEstimate(est);
     var extra = estimateNotes(est).map(function (line) {
@@ -1651,7 +1653,7 @@
     showScanStatus("");
     el.shop.value = purchase ? purchase.shop : "";
     el.date.value = purchase ? purchase.date : todayIso();
-    el.trip.value = purchase ? (purchase.trip || "") : companion.active();
+    companion.fillEditorTrip(purchase);
     el.amount.value = purchase ? String(purchase.amount) : "";
     el.tax.value = purchase ? String(purchase.tax) : "";
     el.operator.value = purchase ? purchase.operator : "";
@@ -1736,7 +1738,10 @@
     }
     if (!companion.beforeEdit(next, list[idx], p)) return;
     if (idx >= 0) list[idx] = p;
-    else list.push(p);
+    else {
+      list.push(p);
+      companion.revealPurchase(next, p.trip);
+    }
     next.purchases = list;
     if (!commitStore(next)) return;
     closeSheet();
@@ -2438,6 +2443,8 @@
     });
     el.operatorOther.addEventListener("input", updateEstimateBox);
     el.date.addEventListener("change", function () {
+      companion.updateEditorTrip();
+      updateEstimateBox();
       state.allowDeadlineAutofill = true;
       updateCustomsPreview();
       maybeAutofillDeadline();

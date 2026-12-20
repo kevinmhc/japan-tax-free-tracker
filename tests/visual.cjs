@@ -32,7 +32,7 @@ const fs=require('node:fs');
  }
  const capture=tab=>p.screenshot({path:dir+'/'+width+'-'+colorScheme+'-'+tab+'.png',animations:'disabled'});
  await p.click('#tab-home');
- await p.click('[data-do="plan"]');
+ await p.click('#jc-scope'); await p.click('[data-do="new-trip"]');
  await capture('trip');
  await p.click('#tab-quick');
  await p.click('#q-tools > summary');

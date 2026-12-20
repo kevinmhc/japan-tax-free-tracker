@@ -87,7 +87,7 @@
     <button type="button" id="menu-open" aria-haspopup="dialog" aria-controls="jc-menu">
       <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
     </button>
-    <button type="button" id="jc-scope" data-do="home"></button>    <button type="button" class="btn-secondary" id="tab-operators" aria-controls="view-operators" aria-selected="false" >
+    <button type="button" id="jc-scope" data-do="trips"></button>    <button type="button" class="btn-secondary" id="tab-operators" aria-controls="view-operators" aria-selected="false" >
       <span class="tab-icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/><rect x="4" y="14" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/></svg>
       </span>
@@ -104,6 +104,7 @@
       <button type="button" class="btn-secondary" id="btn-cleanup-retry" data-i18n="cleanup.retry">再試完成刪除</button>
     </div>
     <p id="save-error" class="save-banner" hidden role="alert"></p>
+<div class="view jc" id="view-trips" hidden></div>
 <div class="view jc" id="view-home" hidden></div>
 <div class="view jc" id="view-quick" hidden></div>
 <div class="view jc" id="view-inbox" hidden></div>
@@ -271,7 +272,9 @@
           </label>
           <label class="field">
             <span class="field-label"><span data-i18n="form.trip">行程</span> <span class="optional" data-i18n="form.optional">選填</span></span>
-            <input type="text" id="field-trip" name="trip" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh" placeholder="2026年12月、東京…">
+            <input type="text" id="field-trip" list="trip-names" name="trip" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh" placeholder="2026年12月、東京…">
+            <datalist id="trip-names"></datalist>
+            <small id="trip-warning" hidden></small>
           </label>
           <label class="field">
             <span class="field-label" data-i18n="form.amount">含稅金額</span>

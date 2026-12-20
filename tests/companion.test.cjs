@@ -85,7 +85,7 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
     en=true;get("jc-name").value="Kobe";get("jc-port").value="kobe";submit("jc-plan");
     assert.doesNotMatch(get("airport-guide").innerHTML,/Visit Japan Web/);
     assert.equal(view.rows().length,0);
-    get("jc-trip").value=":Kyoto";call("change",get("jc-trip"));
+    click("folder:0");
     assert.equal(state.store.airport,"kansai");
     assert.equal(view.rows()[0].receivedYen,151);
     assert.match(get("view-home").innerHTML,/Received/);

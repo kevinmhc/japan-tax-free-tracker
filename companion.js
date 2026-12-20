@@ -5,7 +5,7 @@
   const TRIPS = "jtf:trips", ACTIVE = "jtf:active";
   const key = id => "jtf:receipt:" + id;
   const valid = n => Number.isSafeInteger(n) && n >= 0;
-  const names = ["home", "quick", "inbox"];
+  const names = ["home", "quick", "inbox", "trips"];
   const ports = ["narita","haneda","kansai","chubu","new-chitose","fukuoka","naha"];
   const guide = "https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00054.html";
   const profiles = c => Array.isArray(c?.[TRIPS]) ? c[TRIPS].filter(p =>
@@ -53,8 +53,7 @@
     function syncTrip(next) {
       if (!all()) upsert(next,{...current(),name:active(),airport:next.airport,departure:next.departureDate});
     }
-    function switchTrip(profile) {
-      const next=cloneStore(state.store);
+    function setScope(next,profile) {
       if (all()) next.checks["jtf:all"]={airport:next.airport,departure:next.departureDate};
       else syncTrip(next);
       if (profile) {
@@ -64,7 +63,26 @@
       const meta=profile||next.checks["jtf:all"]||{};
       next.airport=typeof meta.airport==="string"?meta.airport:"";
       next.departureDate=typeof meta.departure==="string"?meta.departure:"";
-      save(next);
+    }
+    function switchTrip(profile) {
+      const next=cloneStore(state.store);
+      setScope(next,profile);
+      if(save(next)) setTab("home");
+    }
+    const profileFor=name=>profiles(checks()).find(t=>t.name===name);
+    function revealPurchase(next,name) {
+      if(!all() && name!==active()) setScope(next,profileFor(name)||null);
+    }
+    // ISO date strings compare by calendar day without converting time zones.
+    function suggestedTrip(date) {
+      const matches=profiles(checks()).filter(t=>t.name && t.start && t.departure &&
+        daysUntil(t.start)!==null && daysUntil(t.departure)!==null &&
+        t.start<=date && date<=t.departure);
+      if(matches.length>1) return null;
+      if(matches.length) return matches[0].name;
+      // A selected legacy folder may have no dates or only one boundary.
+      const t=current();
+      return (!t.start || t.start<=date) && (!t.departure || date<=t.departure) ? active() : "";
     }
     function mergeTrips(next,c) {
       for(const p of profiles(c)) {
@@ -108,7 +126,6 @@
     const text=(id,s)=>{$(id).textContent=s;};
     const option=(v,label,selected)=>`<option value="${e(v)}" ${selected?"selected":""}>${e(label)}</option>`;
     const tripTitle=()=>all()?l("全部行程","All trips"):active()||l("未分類","Unassigned");
-    const cfg=()=>current().currency==="TWD"?"TWD":"HKD";
     const firstVisit=()=>!state.store.purchases.length&&!profiles(checks()).length;
     function welcome(action="plan") {
       return `<section class="jc-hero welcome">
@@ -118,30 +135,53 @@
         ${btn(action,l("先開行程","Plan a trip first"))}
       </section>`;
     }
+    let editingTrip=null;
     function trips() {
-      const t=current();
-      const opts=tripNames().map(n=>option(":"+n,n||l("未分類","Unassigned"),!all()&&active()===n)).join("");
-      return `<div class="jc-row" ${firstVisit()?"hidden":""}><select id="jc-trip" aria-label="${l("行程","Trip")}">${option("",l("全部行程","All trips"),all())}${opts}</select>
-        ${firstVisit()?"":btn("plan",l("管理行程","Plan trip"))}</div>
-        <form id="jc-plan" class="jc-box" hidden>
-        ${field(l("行程名稱 · 新名會開新行程","Trip name · new name creates a trip"),"jc-name",active(),'maxlength="80" required')}
+      const counts=new Map();
+      for(const p of state.store.purchases) counts.set(p.trip||"",(counts.get(p.trip||"")||0)+1);
+      const cards=tripNames().map((name,i)=>{
+        const t=profileFor(name)||{};
+        const dates=[t.start,t.departure].filter(Boolean).join(" – ");
+        const label=name||l("未分類","Unassigned");
+        return `<section class="folder">
+          <button type="button" data-do="folder:${i}" aria-current="${!all()&&name===active()}">
+            <b>${e(label)}</b><small>${e(dates)}${dates?" · ":""}${counts.get(name)||0} ${l("張收據","receipts")}</small>
+          </button>
+          ${name?btn("edit-trip:"+i,l("編輯","Edit")):""}
+        </section>`;
+      }).join("");
+      return `<h1>${l("我的行程","My trips")}</h1>
+        ${btn("new-trip",l("＋ 新增行程","＋ New trip"),"jc-main")}
+        <div id="plan-slot"></div>
+        ${cards?btn("all-trips",l("全部行程","All trips"))+cards:""}`;
+    }
+    function openPlan(name=null) {
+      setTab("trips");
+      editingTrip=name;
+      const t=profileFor(name)||{};
+      $("plan-slot").innerHTML=`<form id="jc-plan" class="jc-box">
+        ${field(l("行程名稱","Trip name"),"jc-name",name||"",name===null?'maxlength="80" required':'readonly')}
         <div class="jc-grid">${field(l("抵達","Arrival"),"jc-start",t.start,'type="date"')}
-        ${field(l("離境","Departure"),"jc-end",state.store.departureDate,'type="date"')}
+        ${field(l("離境","Departure"),"jc-end",t.departure,'type="date"')}
+        </div><small>${l("填齊日期，期間嘅新收據會自動加入。","Set both dates to file new receipts automatically.")}</small>
         <label>${l("離境機場","Airport")}<select id="jc-port">${el.fieldAirport.innerHTML}</select></label>
-        </div><details><summary>${l("航班、預算及匯率","Flight, budget & currency")}</summary>
+        <details><summary>${l("航班、預算及匯率","Flight, budget & currency")}</summary>
         <div class="jc-grid">${field(l("起飛時間（日本）","Flight (Japan)"),"jc-time",t.time,'type="time"')}
         ${number(l("預留分鐘","Buffer (min)"),"jc-buffer",t.buffer,'max="1439"')}
         ${number(l("購物預算 ¥","Budget ¥"),"jc-budget",t.budget)}
-        <label>${l("本地貨幣","Currency")}<select id="jc-currency">${["HKD","TWD"].map(c=>option(c,c,c===cfg())).join("")}</select></label>
+        <label>${l("本地貨幣","Currency")}<select id="jc-currency">${["HKD","TWD"].map(c=>option(c,c,c===t.currency)).join("")}</select></label>
         ${number(l("每 ¥1 匯率","Rate per ¥1"),"jc-fx",t.fx)}
         ${number(l("海外簽賬費 %","FX fee %"),"jc-fee",t.fee,'max="100"')}
         ${number(l("回贈 %","Reward %"),"jc-reward",t.reward,'max="100"')}</div></details>
-        <button class="jc-main">${l("儲存並切換","Save and switch")}</button></form>`;
+        <div class="jc-grid">${btn("cancel-trip",l("取消","Cancel"))}<button class="jc-main">${l("儲存並切換","Save and switch")}</button></div></form>`;
+      $("jc-port").value=t.airport||"";
+      $("jc-plan").scrollIntoView({block:"start"});
+
     }
     function saveTrip() {
       const name=val("jc-name"),start=val("jc-start"),departure=val("jc-end");
       if(!name || (start && departure && start>departure)) return alert(l("請檢查行程名稱及日期","Check trip name and dates"));
-      if(name!==active() && tripNames().includes(name)) return alert(l("已有同名行程，請先切換","Select the existing trip first"));
+      if(name!==editingTrip && tripNames().includes(name)) return alert(l("已有同名行程，請先切換","Select the existing trip first"));
       switchTrip({name,start,departure,airport:val("jc-port"),time:val("jc-time"),buffer:val("jc-buffer"),
         currency:val("jc-currency"),budget:val("jc-budget"),fx:val("jc-fx"),fee:val("jc-fee"),reward:val("jc-reward")});
     }
@@ -178,13 +218,13 @@
         `<small>${l("可估算","Estimated")} ${net.length}/${list.length} · ${l("未計未知費用","Excludes unknown fees")}${partial?l("，含概約金額"," · partial"):""}</small>`;
     }
     function home(list) {
-      if(firstVisit()) return welcome()+trips();
+      if(firstVisit()) return welcome();
       const spent=list.reduce((a,p)=>a+p.amount,0),budget=Number(current().budget);
       const actual=list.filter(p=>p.receivedYen!=null);
       const actions=list.map((p,i)=>({p,i,w:risks(p)})).filter(x=>x.w.length);
       const shops=new Map();
       list.forEach(p=>shops.set(p.shop,(shops.get(p.shop)||0)+p.amount));
-      return trips()+`<section class="jc-hero"><span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
+      return `<section class="jc-hero"><span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
         <h2>${l("預計退款","Estimated refunds")}</h2><strong>${summary(list)}</strong>
         <div class="jc-grid"><div>${l("總消費","Spent")}<b>${yen(spent)}</b></div><div>${l("確認實收","Received")} · ${actual.length}/${list.length}<b>${actual.length?yen(actual.reduce((a,p)=>a+p.receivedYen,0)):"—"}</b></div></div></section>
         <div class="jc-grid">${btn("quick",l("＋ 快速記錄","＋ Quick add"),"jc-main")}${btn("calculator",l("計實付價","True price"))}</div>`+
@@ -201,8 +241,32 @@
       return new Date(iso+"T12:00:00").toLocaleDateString(isEn()?"en-GB":"zh-HK",
         {year:"numeric",month:"short",day:"numeric"});
     }
+    const unassigned=()=>l("未分類","Unassigned");
+    function tripOptions(date,choice="") {
+      const match=suggestedTrip(date);
+      const label=match===null?l("日期重疊，請揀行程","Overlapping trips · choose one"):
+        l("自動 · ","Auto · ")+(match||unassigned());
+      return option(match===null?"":"auto",label,!choice||choice==="auto")+
+        ["",...tripNames().filter(Boolean)].map(n=>option(":"+n,n||unassigned(),choice===":"+n)).join("");
+    }
+    function quickTrip() {
+      const choice=val("q-trip");
+      return choice.startsWith(":")?choice.slice(1):suggestedTrip(val("q-date"));
+    }
+    let manualTrip=false;
+    function fillEditorTrip(purchase,override) {
+      manualTrip=!!purchase||override!==undefined;
+      el.trip.value=purchase?purchase.trip||"":override||"";
+      updateEditorTrip();
+    }
+    function updateEditorTrip() {
+      const match=suggestedTrip(el.date.value);
+      if(!manualTrip) el.trip.value=match||"";
+      $("trip-warning").hidden=manualTrip||match!==null;
+      text("trip-warning",l("日期重疊，請揀行程或留空儲存至未分類。","Trips overlap. Choose a trip or leave blank for Unassigned."));
+    }
     function quick() {
-      const t=current(),shops=[...new Set([...state.store.purchases.map(p=>p.shop),"UNIQLO","GU","Don Quijote","Takashimaya","MUJI"])];
+      const t=profileFor(suggestedTrip(todayIso()))||{},shops=[...new Set([...state.store.purchases.map(p=>p.shop),"UNIQLO","GU","Don Quijote","Takashimaya","MUJI"])];
       return `<h1>${l("快速記錄","Quick add")}</h1>
       <form id="jc-quick"><section class="jc-box">
       ${field(l("店舖","Shop"),"q-shop","","list=q-shops maxlength=120 required")}<datalist id="q-shops">${shops.map(n=>option(n,n,false)).join("")}</datalist>
@@ -224,13 +288,14 @@
       <div id="q-mixed" hidden>${number(l("當中 8% 含稅額 ¥","8% portion incl. tax ¥"),"q-eight")}</div>
       <small>${l("估算稅額，以收據為準。","Check tax against your receipt.")}</small>
       </div>
-      <button class="jc-main">${l("儲存","Save")}${active()?" · "+e(active()):""}</button>
+      <select id="q-trip" aria-label="${l("儲存至行程","Save to trip")}" required ${tripNames().some(Boolean)?"":"hidden"}>${tripOptions(todayIso())}</select>
+      <button class="jc-main">${l("儲存","Save")}</button>
       </section>
       <details id="q-tools"><summary>${l("更多工具","More tools")}</summary>
       ${btn("full",l("完整資料 / 掃描 QR","Full details / scan QR"))}
       <details class="jc-box" id="q-calc"><summary>${l("實付價計算機","True price calculator")}</summary>
       ${number(l("預計淨退款 ¥（扣除所有退稅費用）","Expected refund ¥ after all fees"),"q-net")}
-      <div class="jc-grid"><label>${l("貨幣","Currency")}<select id="q-currency">${["HKD","TWD"].map(c=>option(c,c,c===cfg())).join("")}</select></label>
+      <div class="jc-grid"><label>${l("貨幣","Currency")}<select id="q-currency">${["HKD","TWD"].map(c=>option(c,c,c===t.currency)).join("")}</select></label>
       ${number(l("每 ¥1 匯率","Rate per ¥1"),"q-fx",t.fx)}
       ${number(l("海外簽賬費 %","FX fee %"),"q-fee",t.fee)}
       ${number(l("回贈 %","Reward %"),"q-reward",t.reward)}</div>
@@ -246,7 +311,10 @@
     function calculate(id) {
       const a=+val("q-amount"),r=val("q-rate"),eight=+val("q-eight");
       if(id==="q-tax") $("q-rate").value="manual";
-      if(id==="q-currency") $("q-fx").value=val(id)===cfg()?(current().fx||""):"";
+      if(id==="q-currency") {
+        const t=profileFor(quickTrip())||{};
+        $("q-fx").value=val(id)===(t.currency||"HKD")?(t.fx||""):"";
+      }
       $("q-mixed").hidden=val("q-rate")!=="mixed";
       if(["q-rate","q-amount","q-eight"].includes(id) && r!=="manual") {
         $("q-tax").value=!valid(a)||!a ? "" : r==="mixed" ? (valid(eight)&&eight<=a && val("q-eight")?computeTax(eight,8)+computeTax(a-eight,10):"") : computeTax(a,parseInt(r,10));
@@ -272,6 +340,8 @@
         " (FX "+fx+", "+l("費用 ","fee ")+fee+"%, "+l("回贈 ","reward ")+reward+"%)";
     }
     function add(full,withPrice=false) {
+      const trip=quickTrip();
+      if(trip===null) return $("q-trip").reportValidity();
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
       if(val("q-rate")==="mixed" && (!val("q-eight") || !valid(+val("q-eight")) || +val("q-eight")>amount))
         return alert(l("請核對 8% 含稅額","Check the 8% portion"));
@@ -279,7 +349,7 @@
         openSheet(null);
         if(!el.sheetRoot.hidden) {
           el.notes.value=priceNote(); el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
-          el.date.value=val("q-date"); el.date.dispatchEvent(new Event("change")); updateEstimateBox();updateMinWarn();
+          el.date.value=val("q-date"); fillEditorTrip(null,val("q-trip").startsWith(":")?trip:undefined); el.date.dispatchEvent(new Event("change")); updateEstimateBox();updateMinWarn();
         }
         return;
       }
@@ -289,11 +359,12 @@
       if(val("q-net") && (!valid(+val("q-net")) || +val("q-net")>tax))
         return alert(l("淨退款應為介乎零同稅額嘅整數","Enter a whole net refund between zero and tax"));
       if(!shop || !val("q-tax") || !valid(amount)||!amount||!valid(tax)||tax>amount) return alert(l("請核對金額同店名","Check the amounts and shop"));
-      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date:val("q-date"),trip:active(),operator:"Other",operatorOther:"…",status:"not_registered"},true);
+      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date:val("q-date"),trip,operator:"Other",operatorOther:"…",status:"not_registered"},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
       const next=cloneStore(state.store);
+      revealPurchase(next,p.trip);
       next.purchases.push(p);
       next.checks[key(p.id)]={draft:true};
       if(save(next)) setTab("purchases");
@@ -407,7 +478,7 @@
       $("menu-close").setAttribute("aria-label",l("關閉","Close"));
       const pages=["home","quick","purchases","checklist","inbox","operators","settings"];
       const shortcuts=[
-        ["trip",l("管理行程","Manage trips")],
+        ["trip",l("我的行程","My trips")],
         ["price",l("實付價計算機","True price calculator")],
         ["receipt",l("讀取收據","Read receipt")]
       ];
@@ -421,11 +492,13 @@
       ["home","quick","inbox"].forEach((n,i)=>{$("tab-"+n).querySelector("span").textContent=
         [l("首頁","Home"),l("新增","Add"),l("退款","Refunds")][i];});
       $("view-home").innerHTML=home(list);
-      $("jc-port").value=state.store.airport||"";
+      $("view-trips").innerHTML=trips();
+      $("trip-names").innerHTML=tripNames().filter(Boolean).map(n=>option(n,n,false)).join("");
       $("view-quick").innerHTML=quick();
+      lastFolder=suggestedTrip(todayIso());
       $("view-inbox").innerHTML=inbox(visibleRows);
       $("airport-guide").innerHTML=departure(visibleRows);
-      text("jc-scope",tripTitle());
+      text("jc-scope",all()?l("我的行程","My trips"):tripTitle());
       drawMenu();
       $("first-actions").innerHTML=firstVisit()?welcome("start-trip"):"";
       offlineNote();
@@ -447,6 +520,21 @@
       } catch { alert(l("請改用貼上文字","Paste receipt text instead")); }
       finally { bitmap?.close(); }
     }
+    let lastFolder;
+    function updateQuickTrip(id) {
+      if(id==="q-date") {
+        text("q-day-label",dateCaption(val(id)));
+        $("q-trip").innerHTML=tripOptions(val(id),val("q-trip"));
+      }
+      const folder=quickTrip();
+      if(folder!==lastFolder) {
+        const t=profileFor(folder)||{};
+        $("q-currency").value=t.currency==="TWD"?"TWD":"HKD";
+        for(const k of ["fx","fee","reward"]) $("q-"+k).value=t[k]??"";
+        lastFolder=folder;
+        calculate(id);
+      }
+    }
     function bind() {
       document.addEventListener("invalid",ev=>{
         if(ev.target.closest("#q-options-tax")) {
@@ -463,14 +551,12 @@
         if(f.hasAttribute("data-refund")) reconcile(+f.dataset.refund);
       });
       document.addEventListener("change",ev=>{
-        if(ev.target.id==="jc-trip") {
-          const v=ev.target.value;
-          switchTrip(v?(profiles(checks()).find(p=>p.name===v.slice(1))||{name:v.slice(1)}):null);
-        }
-        if(ev.target.id==="q-date") text("q-day-label",dateCaption(ev.target.value));
+        if(["q-date","q-trip"].includes(ev.target.id)) updateQuickTrip(ev.target.id);
         if(ev.target.id==="q-photo") photo(ev.target.files[0]);
       });
       document.addEventListener("input",ev=>{
+        if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
+        if(["q-fx","q-fee","q-reward","q-currency"].includes(ev.target.id)) lastFolder=quickTrip();
         if(ev.target.closest("#jc-quick")) calculate(ev.target.id);
         const form=ev.target.form;
         if(form?.hasAttribute("data-refund")) {
@@ -492,9 +578,7 @@
         if(dest) {
           $("jc-menu").close();
           if(dest==="trip") {
-            setTab("home");
-            $("jc-plan").hidden=false;
-            $("jc-plan").scrollIntoView({block:"start"});
+            setTab("trips");
           } else if(dest==="price"||dest==="receipt") {
             setTab("quick");
             $("q-tools").open=true;
@@ -510,15 +594,14 @@
         const action=ev.target.closest("[data-do]")?.dataset.do;
         if(!action) return;
         const [a,k]=action.split(":"),p=visibleRows[+k];
-        if(a==="home" && state.tab==="home" && !firstVisit()) {
-          $("jc-trip").focus();
-          $("jc-trip").scrollIntoView({block:"start"});
-          return;
-        }
-        if(a==="plan"||a==="start-trip"||(a==="home"&&firstVisit())) {
-          setTab("home");
-          $("jc-plan").hidden=a==="plan"&&!$("jc-plan").hidden;
-          if(!$("jc-plan").hidden) $("jc-plan").scrollIntoView({block:"start"});
+        if(a==="trips") setTab("trips");
+        if(a==="plan"||a==="start-trip"||a==="new-trip") openPlan();
+        if(a==="cancel-trip") $("plan-slot").innerHTML="";
+        if(a==="all-trips") switchTrip(null);
+        if(a==="edit-trip") openPlan(tripNames()[+k]);
+        if(a==="folder") {
+          const name=tripNames()[+k];
+          switchTrip(profileFor(name)||{name});
         }
         if(a==="tax") {
           const options=$("q-options-tax");
@@ -557,9 +640,9 @@
     function show(name) {
       for(const n of names) {
         $("view-"+n).hidden=name!==n;
-        $("tab-"+n).setAttribute("aria-selected",String(name===n));
+        if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
+    return {suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
   };
 })(typeof window==="undefined"?globalThis:window);

@@ -166,3 +166,24 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
 .jc .welcome button + button { margin-top:8px; border:0; background:transparent; color:white }
 #view-home:has(.welcome) #jc-plan:not([hidden]) { margin-top:4px }
 .page:has(#view-quick:not([hidden])) .footer { display:none }
+
+#view-trips > button { margin-bottom:12px }
+#view-trips .folder {
+  display:flex; align-items:center; gap:8px; background:var(--glass);
+  border:1px solid var(--glass-border); border-radius:18px;
+  margin:0 0 12px; padding:6px 10px; box-shadow:var(--glass-shadow);
+}
+#view-trips .folder:has([aria-current=true]) { border-color:var(--accent) }
+.folder button:first-child { text-align:left; border:0; background:transparent; padding:12px 4px }
+.folder button:first-child::before {
+  content:""; display:block; width:22px; height:16px; background:var(--accent);
+  clip-path:polygon(0 0,40% 0,52% 18%,100% 18%,100% 100%,0 100%); margin-bottom:10px;
+}
+.folder b { font-size:18px }
+.folder small { margin-top:4px }
+.folder button + button { width:auto; flex:none; color:var(--accent); border:0 }
+#view-trips:has(#jc-plan) > :not(#plan-slot,h1) { display:none }
+#jc-plan input[type=date] { appearance:none; -webkit-appearance:none; box-sizing:border-box; width:100%; min-width:0 }
+#jc-plan input::-webkit-date-and-time-value { text-align:left }
+#q-trip { border:0; font-size:14px; color:var(--accent); min-height:40px; margin-top:0!important }
+#trip-warning { color:var(--warning) }
