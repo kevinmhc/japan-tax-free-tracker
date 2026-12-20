@@ -79,6 +79,45 @@ const assert=require("node:assert/strict");
     await p.click("#tab-quick");
     await p.fill("#q-date","2027-04-02");
     assert.match(await p.innerText("#q-trip option:checked"),/大阪/);
+    // Simulate a pre-existing backup with no assignment metadata.
+    await p.evaluate(()=>{
+      const key="japan-tax-free-purchases-v1";
+      const store=JSON.parse(localStorage.getItem(key));
+      store.checks={};
+      store.purchases=["2027-03-24","2027-03-25","2027-03-30","2027-04-04","2027-03-27"].map((date,i)=>({
+        ...store.purchases[0],id:"row"+i,date,trip:i===4?"Other":""
+      }));
+      store.checks["jtf:receipt:row1"]={actual:321,missing:true};
+      localStorage.setItem(key,JSON.stringify(store));
+    });
+    await p.goto(new URL("#trips",p.url()).href);
+    await p.reload();
+    await create("Tokyo","2027-03-25","2027-03-30");
+    const labels=async()=> (await stored()).purchases.map(row=>row.trip);
+    assert.deepEqual(await labels(),["","Tokyo","Tokyo","","Other"]);
+    await create("Osaka","2027-03-30","2027-04-04");
+    assert.deepEqual(await labels(),["","Tokyo","","Osaka","Other"]);
+    await p.locator(".folder").filter({hasText:"Tokyo"}).locator("[data-do^='edit-trip']").click();
+    await p.fill("#jc-start","2027-03-24");
+    await p.fill("#jc-end","2027-03-29");
+    await p.click("#jc-plan .jc-main");
+    assert.deepEqual(await labels(),["Tokyo","Tokyo","Osaka","Osaka","Other"]);
+    const meta=(await stored()).checks["jtf:receipt:row1"];
+    assert.equal(meta.actual,321);
+    assert.equal(meta.missing,true);
+    // Existing profiles should match on load without a startup write.
+    await p.evaluate(()=>{
+      const key="japan-tax-free-purchases-v1";
+      const data=JSON.parse(localStorage.getItem(key));
+      data.purchases[0].trip="";
+      delete data.checks["jtf:receipt:row0"];
+      localStorage.setItem(key,JSON.stringify(data));
+    });
+    await p.reload();
+    assert.equal(await p.innerText("#jc-scope"),"Tokyo");
+    await p.click("#tab-purchases");
+    assert.equal(await p.locator(".purchase-card").count(),2);
+    assert.equal((await labels())[0],"");
     assert.deepEqual(errors,[]);
     console.log("PASS folders, inclusive dates, overlaps, manual override, full editor and all trips");
   } finally {await browser.close()}

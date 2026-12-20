@@ -108,3 +108,28 @@ test("Method and merchant dependent fees stay qualified",()=>{
     assert.equal(price.feeKnowledge,"partial");
   }
 });
+test("File legacy receipts without changing stored rows or manual choices",()=>{
+  const view=global.createCompanion({daysUntil:app.daysUntil});
+  const rows=["first","last","kept","manual","outside"].map(id=>({
+    id,trip:id==="manual"?"Custom":"",
+    date:id==="last"?"2027-01-03":id==="outside"?"2027-01-04":"2026-12-31"
+  }));
+  const original=structuredClone(rows);
+  const store={purchases:rows,checks:{
+    "jtf:trips":[{name:"Tokyo",start:"2026-12-31",departure:"2027-01-03"},
+      {name:"Missing dates"},{name:"Bad",start:"2026-02-31",departure:"2027-01-03"}],
+    "jtf:receipt:kept":{unassignedOn:"2026-12-31"},
+    "jtf:receipt:first":{actual:0,draft:true}
+  }};
+  view.fileReceipts(store);
+  assert.deepEqual(store.purchases.map(p=>p.trip),["Tokyo","Tokyo","","Custom",""]);
+  assert.deepEqual(rows,original);
+  const filed=structuredClone(store);
+  view.fileReceipts(store);
+  assert.deepEqual(store,filed);
+  store.checks["jtf:trips"][0].departure="2027-01-01";
+  view.fileReceipts(store);
+  assert.equal(store.purchases[1].trip,"");
+  assert.equal(store.checks["jtf:receipt:first"].actual,0);
+  assert.equal(store.checks["jtf:receipt:first"].draft,true);
+});

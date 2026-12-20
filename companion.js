@@ -74,15 +74,44 @@
       if(!all() && name!==active()) setScope(next,profileFor(name)||null);
     }
     // ISO date strings compare by calendar day without converting time zones.
-    function suggestedTrip(date) {
-      const matches=profiles(checks()).filter(t=>t.name && t.start && t.departure &&
-        daysUntil(t.start)!==null && daysUntil(t.departure)!==null &&
-        t.start<=date && date<=t.departure);
+    function datedTrips(c) {
+      return profiles(c).filter(t=>t.name && daysUntil(t.start)!==null &&
+        daysUntil(t.departure)!==null && t.start<=t.departure);
+    }
+    function dateMatch(date,trips) {
+      const matches=trips.filter(t=>t.start<=date && date<=t.departure);
       if(matches.length>1) return null;
-      if(matches.length) return matches[0].name;
+      return matches.length?matches[0].name:"";
+    }
+    function suggestedTrip(date) {
+      const match=dateMatch(date,datedTrips(checks()));
+      if(match!=="") return match;
       // A selected legacy folder may have no dates or only one boundary.
       const t=current();
       return (!t.start || t.start<=date) && (!t.departure || date<=t.departure) ? active() : "";
+    }
+    // Only automatic assignments follow date changes. Treat legacy labels as manual.
+    function markAssignment(meta,p,manual) {
+      delete meta.autoTrip;
+      delete meta.unassignedOn;
+      if(manual && !p.trip) meta.unassignedOn=p.date;
+      if(!manual && p.trip && dateMatch(p.date,datedTrips(checks()))===p.trip) meta.autoTrip=p.trip;
+    }
+    function fileReceipts(store) {
+      const trips=datedTrips(store.checks);
+      store.purchases=store.purchases.map(p=>{
+        const meta=receipt(store.checks,p.id);
+        if(p.trip && meta.autoTrip!==p.trip) return p;
+        if(!p.trip && meta.unassignedOn===p.date) return p;
+        const trip=dateMatch(p.date,trips)||"";
+        if(trip===p.trip) return p;
+        const updated={...meta};
+        delete updated.unassignedOn;
+        if(trip) updated.autoTrip=trip;
+        else delete updated.autoTrip;
+        store.checks[key(p.id)]=updated;
+        return {...p,trip};
+      });
     }
     function mergeTrips(next,c) {
       for(const p of profiles(c)) {
@@ -104,6 +133,7 @@
       if(p.scannedUrl && next.purchases.some(r=>r.id!==p.id && r.scannedUrl===p.scannedUrl)
          && !confirm(l("已有相同 QR 網址。仍然儲存？","Same QR URL found. Save anyway?"))) return false;
       const m={...receipt(next.checks,p.id)};
+      markAssignment(m,p,manualTrip||unassignedDate===p.date);
       if(old?.status==="refund_received" && p.status!=="refund_received" && valid(m.actual)) {
         if(!confirm(l("改狀態會清除已記錄嘅實收。繼續？","Changing status clears the recorded amount. Continue?"))) return false;
         delete m.actual;
@@ -163,7 +193,7 @@
         ${field(l("行程名稱","Trip name"),"jc-name",name||"",name===null?'maxlength="80" required':'readonly')}
         <div class="jc-grid">${field(l("抵達","Arrival"),"jc-start",t.start,'type="date"')}
         ${field(l("離境","Departure"),"jc-end",t.departure,'type="date"')}
-        </div><small>${l("填齊日期，期間嘅新收據會自動加入。","Set both dates to file new receipts automatically.")}</small>
+        </div><small>${l("填齊日期，期間內嘅新收據同未分類收據會自動加入。","Set both dates to include new and unassigned receipts in this period.")}</small>
         <label>${l("離境機場","Airport")}<select id="jc-port">${el.fieldAirport.innerHTML}</select></label>
         <details><summary>${l("航班、預算及匯率","Flight, budget & currency")}</summary>
         <div class="jc-grid">${field(l("起飛時間（日本）","Flight (Japan)"),"jc-time",t.time,'type="time"')}
@@ -256,14 +286,16 @@
     // Labels are trimmed on save, so this option cannot collide with a saved name.
     const NEW_TRIP=" ";
     const newTripSelected=()=>el.trip.value===NEW_TRIP;
-    let manualTrip=false;
+    let manualTrip=false, unassignedDate="";
     function fillEditorTrip(purchase,override) {
       const folders=tripNames().filter(Boolean);
       el.trip.innerHTML=option("",unassigned(),false)+folders.map(name=>option(name,name,false)).join("")+
         option(NEW_TRIP,l("＋ 新行程名稱","＋ New trip name"),false);
       text("new-trip-label",l("新行程名稱","New trip name"));
       $("new-trip-name").value="";
-      manualTrip=!!purchase||override!==undefined;
+      const meta=purchase?receipt(checks(),purchase.id):{};
+      unassignedDate=purchase && !purchase.trip ? meta.unassignedOn||"" : "";
+      manualTrip=purchase ? !!purchase.trip && meta.autoTrip!==purchase.trip : override!==undefined;
       el.trip.value=purchase?purchase.trip||"":override||"";
       updateEditorTrip();
     }
@@ -271,8 +303,8 @@
       return newTripSelected()?val("new-trip-name"):el.trip.value;
     }
     function updateEditorTrip() {
-      const match=suggestedTrip(el.date.value);
-      if(!manualTrip) el.trip.value=match||"";
+      const match=state.editingId ? dateMatch(el.date.value,datedTrips(checks())) : suggestedTrip(el.date.value);
+      if(!manualTrip) el.trip.value=unassignedDate===el.date.value?"":match||"";
       $("new-trip-field").hidden=!newTripSelected();
       $("trip-warning").hidden=manualTrip||match!==null;
       text("trip-warning",l("日期重疊，請揀行程或保留「未分類」。","Trips overlap. Choose a trip or keep Unassigned."));
@@ -379,6 +411,7 @@
       revealPurchase(next,p.trip);
       next.purchases.push(p);
       next.checks[key(p.id)]={draft:true};
+      markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":"));
       if(save(next)) setTab("purchases");
     }
     function inbox(list) {
@@ -655,6 +688,6 @@
         if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
+    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
   };
 })(typeof window==="undefined"?globalThis:window);

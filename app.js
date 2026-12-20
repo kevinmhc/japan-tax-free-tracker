@@ -1799,11 +1799,14 @@
   function applyLoadResult(result) {
     if (result.status === "ok" || result.status === "empty" || result.status === "cleanup-pending") {
       state.store = result.store || emptyStore();
+      // Show existing matches immediately without rewriting storage on startup.
+      if (result.status === "ok") companion.fileReceipts(state.store);
     } else state.store = emptyStore();
     return result;
   }
 
   function commitStore(nextStore) {
+    companion.fileReceipts(nextStore);
     var result = saveStore(nextStore);
     if (!result.ok) {
       if (result.code === "recovery-active") {
