@@ -293,11 +293,20 @@
                 <span class="yen-prefix" aria-hidden="true">¥</span>
                 <input type="number" id="field-tax" name="tax" inputmode="numeric" min="0" step="1" required placeholder="0">
               </span>
-              <div class="tax-helpers" role="group" aria-label="10% / 8%">
+              <div class="tax-helpers" role="group" aria-label="10% / 8% / mixed">
                 <button type="button" class="btn-chip" id="btn-tax-10" title="10%">10%</button>
                 <button type="button" class="btn-chip" id="btn-tax-8" title="8%">8%</button>
+                <button type="button" class="btn-chip" id="btn-tax-mixed" title="mixed" data-i18n="form.taxMixed">混合</button>
               </div>
             </div>
+            <label class="field" id="field-eight-wrap" hidden>
+              <span class="field-label" data-i18n="form.eight">當中 8% 含稅額</span>
+              <span class="field-input-wrap">
+                <span class="yen-prefix" aria-hidden="true">¥</span>
+                <input type="number" id="field-eight" name="gross8" inputmode="numeric" min="0" step="1" placeholder="0">
+              </span>
+            </label>
+            <button type="button" class="btn-chip" id="btn-tax-auto" hidden data-i18n="form.taxAuto">自動計算</button>
             <p class="field-help" data-i18n="form.taxHelp">自動填入只係幫手，你仍可改。10% = 金額 × 10 ÷ 110；減稅 8% = 金額 × 8 ÷ 108。</p>
             <p class="field-warn" id="min-warn" hidden data-i18n="form.minWarn">未稅金額低過每間店舖每日 ¥5,000 嘅最低消費。</p>
           </div>

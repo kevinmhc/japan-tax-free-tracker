@@ -118,8 +118,7 @@ function serve(dir, pagesRedirect) {
 
   async function openReceipt() {
     await page.click("#tab-quick");
-    if (!(await page.locator("#q-tools").evaluate(el => el.open))) await page.click("#q-tools > summary");
-    if (!(await page.locator("#q-receipt").evaluate(el => el.open))) await page.click("#q-receipt > summary");
+    await page.click("#q-read");
     await page.waitForSelector("#q-text", {state: "visible"});
   }
 
@@ -161,7 +160,9 @@ function serve(dir, pagesRedirect) {
     await page.fill("#q-text", labelled);
     await page.click('[data-do="read"]');
     assert.equal(await page.inputValue("#q-shop"), "さくら店");
+    await openReceipt();
     await page.click('[data-do="clear-photo"]');
+    await page.click('[data-do="receipt-close"]');
     assert.equal(await page.locator("#q-preview").isHidden(), true);
     await page.click("#jc-quick section .jc-main");
     await page.waitForSelector(".purchase-card");
@@ -178,6 +179,7 @@ function serve(dir, pagesRedirect) {
     await openReceipt();
     await page.setInputFiles("#q-photo", {name: "receipt.png", mimeType: "image/png", buffer: PNG});
     await page.waitForSelector("#q-preview:not([hidden])");
+    await page.click('[data-do="receipt-close"].btn-text-strong');
     await page.fill("#q-shop", "Photo Shop");
     await page.fill("#q-amount", "11000");
     await page.fill("#q-date", "2026-12-02");
@@ -207,6 +209,7 @@ function serve(dir, pagesRedirect) {
     await page.waitForSelector("#q-preview:not([hidden])");
     await page.waitForSelector("#q-photo-note:not([hidden])");
     assert.match(await page.innerText("#q-photo-note"), /too large|太大/);
+    await page.click('[data-do="receipt-close"].btn-text-strong');
     await page.fill("#q-shop", "Preview Only");
     await page.fill("#q-amount", "2200");
     await page.fill("#q-date", "2026-12-03");
@@ -223,7 +226,7 @@ function serve(dir, pagesRedirect) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-2"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-3"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
@@ -286,8 +289,8 @@ function serve(dir, pagesRedirect) {
     await pagesPage.waitForSelector("#tab-quick");
     assert.equal(await pagesPage.evaluate(() => JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")).purchases[0].shop), "Pages Shop");
     await pagesPage.click("#tab-quick");
-    if (!(await pagesPage.locator("#q-tools").evaluate(el => el.open))) await pagesPage.click("#q-tools > summary");
-    if (!(await pagesPage.locator("#q-receipt").evaluate(el => el.open))) await pagesPage.click("#q-receipt > summary");
+    await pagesPage.click("#q-read");
+    await pagesPage.waitForSelector("#q-text", {state: "visible"});
     await pagesPage.fill("#q-text", labelled);
     await pagesPage.click('[data-do="read"]');
     assert.equal(await pagesPage.inputValue("#q-shop"), "さくら店");

@@ -48,9 +48,7 @@ const labelled = [
 
     async function openReceipt() {
     await page.click("#tab-quick");
-    await page.waitForSelector("#q-tools");
-    if (!(await page.locator("#q-tools").evaluate(el => el.open))) await page.click("#q-tools > summary");
-    if (!(await page.locator("#q-receipt").evaluate(el => el.open))) await page.click("#q-receipt > summary");
+    await page.click("#q-read");
     await page.waitForSelector("#q-text", {state:"visible"});
   }
 
@@ -91,6 +89,7 @@ const labelled = [
     assert.equal((await stored())?.purchases?.length || 0, 0, "parse must not auto-save");
     console.log("PASS pasted OCR fills shop, date, total, tax, gross8, gross10 without saving");
 
+    await openReceipt();
     await page.setInputFiles("#q-photo", {name:"receipt.png", mimeType:"image/png", buffer:PNG});
     await page.waitForSelector("#q-preview:not([hidden])");
     assert.equal(await page.locator("#q-preview").isVisible(), true);
@@ -101,6 +100,7 @@ const labelled = [
 
     await page.fill("#q-shop", "Manual Shop");
     await page.selectOption("#q-trip", ":Osaka");
+    await openReceipt();
     await page.fill("#q-text", labelled);
     await page.click('[data-do="read"]');
     assert.equal(await page.inputValue("#q-shop"), "Manual Shop");
@@ -116,6 +116,7 @@ const labelled = [
     assert.match(await page.innerText("#q-warn"), /Check the shop name|請核對店名/);
     console.log("PASS review-confidence fields and notes are highlighted");
 
+    await openReceipt();
     await page.fill("#q-text", "合計 2180\nTOTAL 218\n購入日 2026-11-01\n購入日 2026-11-02\n消費税 180\n消費税 200");
     await page.click('[data-do="read"]');
     const warn = await page.innerText("#q-warn");
@@ -200,7 +201,7 @@ const labelled = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-2"));
+      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-3"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));

@@ -1069,7 +1069,9 @@
   var state = {
     store: emptyStore(),
     editingId: null,
-    taxAutoRate: null,
+    taxAutoRate: 10,
+    taxManual: false,
+    taxRate: 10,
     pendingImport: null,
     allowDeadlineAutofill: false,
     tab: "purchases",
@@ -1081,7 +1083,7 @@
     state, el, $, isEn, escapeHtml, cloneStore, commitStore, render, setTab, newId,
     openSheet, openScan, todayIso, computeTax, customsDeadline, daysUntil, formatYen,
     formatYenRange, estimateFor, estimateNotes, operatorsApi, statusLabel, needsRegistration,
-    normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator
+    normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator, syncEditorTax
   });
 
   function $(id) {
@@ -1130,6 +1132,10 @@
     el.tax = $("field-tax");
     el.btnTax10 = $("btn-tax-10");
     el.btnTax8 = $("btn-tax-8");
+    el.btnTaxMixed = $("btn-tax-mixed");
+    el.btnTaxAuto = $("btn-tax-auto");
+    el.eight = $("field-eight");
+    el.eightWrap = $("field-eight-wrap");
     el.minWarn = $("min-warn");
     el.operator = $("field-operator");
     el.otherOperatorField = $("other-operator-field");
@@ -1623,15 +1629,81 @@
       (extra ? '<details class="est-details" open><summary>' + escapeHtml(t("est.details")) + "</summary>" + extra + "</details>" : "");
   }
 
-  function applyTaxHelper(rate) {
-    var tax = computeTax(el.amount.value, rate);
-    if (tax === null) return;
-    el.tax.value = String(tax);
-    state.taxAutoRate = rate;
-    el.btnTax10.setAttribute("aria-pressed", rate === 10 ? "true" : "false");
-    el.btnTax8.setAttribute("aria-pressed", rate === 8 ? "true" : "false");
+  function editorExpectedTax() {
+    var amount = toYenInt(el.amount.value);
+    if (amount === null || amount <= 0) return null;
+    if (state.taxRate === "mixed") {
+      var eight = toYenInt(el.eight && el.eight.value);
+      if (eight === null || eight > amount) return null;
+      return computeTax(eight, 8) + computeTax(amount - eight, 10);
+    }
+    return computeTax(amount, state.taxRate === 8 ? 8 : 10);
+  }
+
+  function paintEditorTaxRate() {
+    if (el.btnTax10) el.btnTax10.setAttribute("aria-pressed", state.taxRate === 10 ? "true" : "false");
+    if (el.btnTax8) el.btnTax8.setAttribute("aria-pressed", state.taxRate === 8 ? "true" : "false");
+    if (el.btnTaxMixed) el.btnTaxMixed.setAttribute("aria-pressed", state.taxRate === "mixed" ? "true" : "false");
+    if (el.eightWrap) el.eightWrap.hidden = state.taxRate !== "mixed";
+  }
+
+  function paintEditorTaxAuto() {
+    if (!el.btnTaxAuto) return;
+    var expected = editorExpectedTax();
+    el.btnTaxAuto.hidden = !state.taxManual;
+    if (!state.taxManual) return;
+    var label = t("form.taxAuto");
+    el.btnTaxAuto.textContent = expected !== null ? label + " ¥" + expected : label;
+  }
+
+  function applyEditorTaxAuto() {
+    var amount = toYenInt(el.amount.value);
+    if (!state.taxManual) {
+      if (amount === null || amount <= 0) el.tax.value = "";
+      else {
+        var tax = editorExpectedTax();
+        el.tax.value = tax === null ? "" : String(tax);
+      }
+    }
+    paintEditorTaxRate();
+    paintEditorTaxAuto();
     updateMinWarn();
     updateEstimateBox();
+  }
+
+  function inferEditorTaxState(purchase) {
+    state.taxRate = 10;
+    state.taxManual = false;
+    state.taxAutoRate = 10;
+    if (purchase && purchase.gross8 != null && purchase.gross10 != null) state.taxRate = "mixed";
+    if (el.eight) el.eight.value = purchase && purchase.gross8 != null ? String(purchase.gross8) : "";
+    var amount = toYenInt(el.amount.value);
+    var tax = toYenInt(el.tax.value);
+    if (amount && tax !== null) {
+      var mixed = purchase && purchase.gross8 != null ? computeTax(purchase.gross8, 8) + computeTax(amount - purchase.gross8, 10) : null;
+      if (mixed !== null && tax === mixed) state.taxRate = "mixed";
+      else if (tax === computeTax(amount, 8)) state.taxRate = 8;
+      else if (tax === computeTax(amount, 10)) state.taxRate = 10;
+      else state.taxManual = true;
+    }
+    state.taxAutoRate = state.taxRate;
+    paintEditorTaxRate();
+    paintEditorTaxAuto();
+  }
+
+  function applyTaxHelper(rate) {
+    state.taxRate = rate;
+    state.taxManual = false;
+    state.taxAutoRate = rate;
+    applyEditorTaxAuto();
+  }
+
+  function syncEditorTax() {
+    inferEditorTaxState({
+      gross8: el.eight && el.eight.value !== "" ? toYenInt(el.eight.value) : null,
+      gross10: null
+    });
+    if (!state.taxManual) applyEditorTaxAuto();
   }
 
   function showFormError(msg) {
@@ -1653,7 +1725,9 @@
       return;
     }
     state.editingId = purchase ? purchase.id : null;
-    state.taxAutoRate = null;
+    state.taxAutoRate = 10;
+    state.taxManual = false;
+    state.taxRate = 10;
     state.allowDeadlineAutofill = !purchase;
     el.sheetTitle.textContent = purchase ? t("form.edit") : t("form.add");
     el.form.reset();
@@ -1664,6 +1738,7 @@
     companion.fillEditorTrip(purchase);
     el.amount.value = purchase ? String(purchase.amount) : "";
     el.tax.value = purchase ? String(purchase.tax) : "";
+    inferEditorTaxState(purchase);
     el.operator.value = purchase ? purchase.operator : "";
     el.operatorOther.value = purchase && purchase.operatorOther !== "…" ? (purchase.operatorOther || "") : "";
     el.operatorDeadline.value = purchase ? (purchase.operatorDeadline || "") : "";
@@ -1723,7 +1798,10 @@
       trip: companion.editorTrip(),
       scannedUrl: el.scannedUrl.value,
       refundMethod: el.refundMethod.value,
-      feePercent: el.feePercent.value
+      feePercent: el.feePercent.value,
+      gross8: state.taxRate === "mixed" && el.eight ? el.eight.value : "",
+      gross10: state.taxRate === "mixed" && el.eight && toYenInt(el.amount.value) !== null && toYenInt(el.eight.value) !== null
+        ? toYenInt(el.amount.value) - toYenInt(el.eight.value) : ""
     });
   }
 
@@ -2480,20 +2558,29 @@
       maybeAutofillDeadline();
     });
     el.date.addEventListener("input", updateCustomsPreview);
-    el.amount.addEventListener("input", function () {
-      if (state.taxAutoRate) {
-        var tax = computeTax(el.amount.value, state.taxAutoRate);
-        if (tax !== null) el.tax.value = String(tax);
+    el.amount.addEventListener("input", applyEditorTaxAuto);
+    el.amount.addEventListener("change", applyEditorTaxAuto);
+    if (el.eight) {
+      el.eight.addEventListener("input", applyEditorTaxAuto);
+      el.eight.addEventListener("change", applyEditorTaxAuto);
+    }
+    el.tax.addEventListener("input", function () {
+      if (!el.tax.value) {
+        state.taxManual = false;
+        applyEditorTaxAuto();
+        return;
       }
+      state.taxManual = true;
+      state.taxAutoRate = null;
+      paintEditorTaxAuto();
       updateMinWarn();
       updateEstimateBox();
     });
-    el.tax.addEventListener("input", function () {
-      state.taxAutoRate = null;
-      el.btnTax10.setAttribute("aria-pressed", "false");
-      el.btnTax8.setAttribute("aria-pressed", "false");
-      updateMinWarn();
-      updateEstimateBox();
+    el.tax.addEventListener("change", function () {
+      if (!el.tax.value) {
+        state.taxManual = false;
+        applyEditorTaxAuto();
+      }
     });
     el.shop.addEventListener("input", updateEstimateBox);
     el.refundMethod.addEventListener("change", updateEstimateBox);
@@ -2505,6 +2592,11 @@
     if (el.registeredNo) el.registeredNo.addEventListener("change", onRegisteredChoice);
     el.btnTax10.addEventListener("click", function () { applyTaxHelper(10); });
     el.btnTax8.addEventListener("click", function () { applyTaxHelper(8); });
+    if (el.btnTaxMixed) el.btnTaxMixed.addEventListener("click", function () { applyTaxHelper("mixed"); });
+    if (el.btnTaxAuto) el.btnTaxAuto.addEventListener("click", function () {
+      state.taxManual = false;
+      applyEditorTaxAuto();
+    });
     el.purchaseList.addEventListener("click", onListClick);
     el.btnExport.addEventListener("click", exportJson);
     el.btnImport.addEventListener("click", openImportPicker);
