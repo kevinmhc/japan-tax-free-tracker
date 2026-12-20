@@ -27,7 +27,7 @@ const server=createServer((req,res)=>{
   await old.evaluate(async()=>{await navigator.serviceWorker.ready});
   rev=null;
   await old.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await old.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-7")));
+  await old.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-8")));
   await old.close();
   const p=await ctx.newPage();
   p.setDefaultTimeout(7000);
@@ -35,10 +35,10 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-7")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-8")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9-quick-company"))),false);
   assert.equal(await p.evaluate(async()=>{
-    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt-staging-7")));
+    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt-staging-8")));
     return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
   }),true);
   await ctx.setOffline(true);
@@ -100,8 +100,8 @@ const server=createServer((req,res)=>{
     if(shop==="First") await p.selectOption("#q-operator","Global Blue");
     await p.click("#jc-quick section .jc-main");
   }
-  await p.locator(".purchase-card").filter({hasText:"First"}).locator(".purchase-more").click();
-  await p.locator(".purchase-card").filter({hasText:"First"}).locator('[data-action="edit"]').click();
+  await p.locator(".purchase-card").filter({hasText:"First"}).click();
+  await p.click("#purchase-detail-edit");
   assert.equal(await p.inputValue("#field-operator"),"Global Blue");
   await p.click("#btn-cancel");
   await p.click("#tab-home");

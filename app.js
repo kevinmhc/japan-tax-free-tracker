@@ -1491,13 +1491,24 @@
         " · " + escapeHtml(netLabel) +
         "</p></div>" +
         "</header>" +
-        '<div class="group-cards">' + g.purchases.map(function (p) { return purchaseCardHtml(p, state.store.groupBy || "date"); }).join("") +
+        '<div class="group-cards">' + g.purchases.map(function (p) { return purchaseCardHtml(p); }).join("") +
         "</div></section>"
       );
     }).join("");
   }
 
-  function purchaseCardHtml(p, groupBy) {
+  function purchaseCardHtml(p) {
+    return (
+      '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '" tabindex="0" role="button" aria-label="' + escapeHtml(p.shop + " " + formatYen(p.amount)) + '">' +
+      '<div class="purchase-row-main"><h3>' + escapeHtml(p.shop) + "</h3>" +
+      '<p class="purchase-date">' + escapeHtml(formatDisplayDate(p.date)) + "</p></div>" +
+      '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div>" +
+      '<svg class="purchase-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>' +
+      "</article>"
+    );
+  }
+
+  function purchaseDetailHtml(p) {
     var est = estimateFor(p);
     var net = formatCardRefund(est);
     var meta = operatorsApi().metaByPurchaseName ? operatorsApi().metaByPurchaseName(p.operator) : null;
@@ -1522,45 +1533,21 @@
         : t("purchase.needRegister"));
     }
     var photo = receiptPhoto(p.id);
-    var menuId = "purchase-menu-" + p.id;
-    var detailsId = "purchase-details-" + p.id;
-    var details = [];
-    details.push('<p class="purchase-line">' + escapeHtml(formatDisplayDate(p.date)) + (p.trip ? " · " + escapeHtml(p.trip) : "") + "</p>");
-    details.push('<p class="purchase-line">' + escapeHtml(methodLabel(p.refundMethod)) + "</p>");
-    if (cashLine) details.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>");
-    details.push(estimateDetailsHtml(est));
-    details.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(p.receivedYen == null ? t("purchase.actualNone") : t("purchase.actual", { amount: formatYen(p.receivedYen) })) + "</p>");
-    if (p.scannedUrl) details.push('<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>");
-    if (p.notes) details.push('<p class="purchase-line purchase-notes">' + escapeHtml(p.notes) + "</p>");
-    if (photo) {
-      details.push('<img class="purchase-photo" alt="' + escapeHtml(t("purchase.photo")) + '" src="' + escapeHtml(photo) + '">');
-    }
-    return (
-      '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '" tabindex="0" aria-expanded="false" aria-controls="' + escapeHtml(detailsId) + '">' +
-      '<div class="purchase-card-top">' +
-      '<div class="purchase-card-main"><h3>' + escapeHtml(p.shop) + "</h3>" +
-      '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div></div>" +
-      '<div class="purchase-menu-wrap">' +
-      '<button type="button" class="purchase-more" aria-haspopup="menu" aria-expanded="false" aria-controls="' + escapeHtml(menuId) + '" aria-label="' + escapeHtml(t("purchase.more")) + '">⋯</button>' +
-      '<div class="purchase-menu" id="' + escapeHtml(menuId) + '" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
-      '<button type="button" role="menuitem" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
-      "</div></div></div>" +
-      '<div class="purchase-card-meta">' +
-      '<span class="purchase-operator">' + escapeHtml(operatorDisplay(p)) + "</span>" +
-      '<span class="status-pill purchase-status">' + escapeHtml(statusLabel(p.status)) + "</span>" +
-      (groupBy !== "date" ? '<span class="purchase-date">' + escapeHtml(formatDisplayDate(p.date)) + "</span>" : "") +
-      "</div>" +
-      '<div class="purchase-figures">' +
-      '<span class="purchase-tax">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) + "</span>" +
-      '<span class="est-badge">' + escapeHtml(net) + "</span>" +
-      "</div>" +
-      (warnings.length ? '<p class="purchase-warn">' + escapeHtml(warnings.join(" · ")) + "</p>" : "") +
-      '<div class="purchase-expand" aria-hidden="true"><svg class="purchase-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></div>' +
-      '<div class="purchase-details" id="' + escapeHtml(detailsId) + '" hidden>' +
-      details.join("") +
-      "</div></article>"
-    );
+    var rows = [];
+    rows.push('<div class="purchase-detail-hero"><strong>' + escapeHtml(formatYen(p.amount)) + "</strong><span>" + escapeHtml(formatDisplayDate(p.date)) + (p.trip ? " · " + escapeHtml(p.trip) : "") + "</span></div>");
+    rows.push('<p class="purchase-line"><span>' + escapeHtml(t("purchase.operator")) + "</span> " + escapeHtml(operatorDisplay(p)) + "</p>");
+    rows.push('<p class="purchase-line"><span>' + escapeHtml(t("purchase.status")) + '</span> <span class="status-pill purchase-status">' + escapeHtml(statusLabel(p.status)) + "</span></p>");
+    rows.push('<p class="purchase-line">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) + "</p>");
+    rows.push('<p class="purchase-line"><span class="est-badge">' + escapeHtml(net) + "</span></p>");
+    rows.push(estimateDetailsHtml(est));
+    rows.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(p.receivedYen == null ? t("purchase.actualNone") : t("purchase.actual", { amount: formatYen(p.receivedYen) })) + "</p>");
+    rows.push('<p class="purchase-line">' + escapeHtml(methodLabel(p.refundMethod)) + "</p>");
+    if (cashLine) rows.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>");
+    if (warnings.length) rows.push('<p class="purchase-warn">' + escapeHtml(warnings.join(" · ")) + "</p>");
+    if (p.scannedUrl) rows.push('<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>");
+    if (p.notes) rows.push('<p class="purchase-line purchase-notes">' + escapeHtml(p.notes) + "</p>");
+    if (photo) rows.push('<img class="purchase-photo" alt="' + escapeHtml(t("purchase.photo")) + '" src="' + escapeHtml(photo) + '">');
+    return rows.join("");
   }
 
   function selectedOperatorName() {
@@ -1873,8 +1860,10 @@
     companion.revealPurchase(next, p.trip);
     next.purchases = list;
     if (!commitStore(next)) return;
+    var created = !state.editingId;
     closeSheet();
     render();
+    if (created) setTab("purchases");
   }
 
   function deletePurchase(id) {
@@ -1890,6 +1879,7 @@
     companion.remove(next, id);
     next.purchases = next.purchases.filter(function (row) { return row.id !== id; });
     if (!commitStore(next)) return;
+    closePurchaseDetails();
     render();
   }
 
@@ -2241,115 +2231,69 @@
     render();
   }
 
-  function closePurchaseMenus(except) {
-    var menus = document.querySelectorAll(".purchase-menu");
-    var i, menu, btn;
-    for (i = 0; i < menus.length; i++) {
-      menu = menus[i];
-      if (except && menu === except) continue;
-      menu.hidden = true;
-      btn = menu.parentNode && menu.parentNode.querySelector(".purchase-more");
-      if (btn) btn.setAttribute("aria-expanded", "false");
-    }
-  }
+  var purchaseDetailScrollY = 0;
+  var purchaseDetailId = "";
 
-  function openPurchaseMenu(btn) {
-    var wrap = btn.closest(".purchase-menu-wrap");
-    var menu = wrap && wrap.querySelector(".purchase-menu");
-    if (!menu) return;
-    var open = menu.hidden;
-    closePurchaseMenus(open ? menu : null);
-    menu.hidden = !open;
-    btn.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      var first = menu.querySelector("[role='menuitem']");
-      if (first) first.focus();
-    }
-  }
-
-  function purchaseInteractive(target) {
-    return !!(target && target.closest && target.closest("a, button, input, select, textarea, summary, [role='menu'], .purchase-menu-wrap"));
-  }
-
-  function setPurchaseExpanded(card, open) {
-    var y = window.scrollY;
-    var details = card.querySelector(".purchase-details");
-    card.setAttribute("aria-expanded", open ? "true" : "false");
-    if (details) details.hidden = !open;
-    window.scrollTo(0, y);
+  function restorePurchaseScroll() {
+    window.scrollTo(0, purchaseDetailScrollY);
     if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(function () { window.scrollTo(0, y); });
+      requestAnimationFrame(function () { window.scrollTo(0, purchaseDetailScrollY); });
     }
   }
 
-  function togglePurchaseCard(card) {
-    setPurchaseExpanded(card, card.getAttribute("aria-expanded") !== "true");
+  function openPurchaseDetails(id) {
+    var p = findPurchase(id);
+    var root = $("purchase-detail-root");
+    if (!p || !root) return;
+    purchaseDetailScrollY = window.scrollY;
+    purchaseDetailId = id;
+    $("purchase-detail-title").textContent = p.shop;
+    $("purchase-detail-body").innerHTML = purchaseDetailHtml(p);
+    $("purchase-detail-close").setAttribute("aria-label", t("purchase.close"));
+    $("purchase-detail-edit").textContent = t("purchase.edit");
+    $("purchase-detail-delete").textContent = t("purchase.delete");
+    root.hidden = false;
+    $("purchase-detail-close").focus();
+    restorePurchaseScroll();
+  }
+
+  function closePurchaseDetails() {
+    var root = $("purchase-detail-root");
+    if (!root || root.hidden) return;
+    root.hidden = true;
+    purchaseDetailId = "";
+    restorePurchaseScroll();
   }
 
   function onListClick(ev) {
-    var more = ev.target.closest(".purchase-more");
-    if (more) {
-      ev.preventDefault();
-      openPurchaseMenu(more);
-      return;
-    }
-    var btn = ev.target.closest("button[data-action]");
-    if (btn) {
-      var actionCard = ev.target.closest(".purchase-card");
-      if (!actionCard) return;
-      var id = actionCard.getAttribute("data-id");
-      closePurchaseMenus();
-      if (btn.getAttribute("data-action") === "edit") openSheet(findPurchase(id));
-      if (btn.getAttribute("data-action") === "delete") deletePurchase(id);
-      return;
-    }
-    if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
-    if (purchaseInteractive(ev.target)) return;
     var card = ev.target.closest(".purchase-card");
-    if (card) togglePurchaseCard(card);
+    if (card) openPurchaseDetails(card.getAttribute("data-id"));
   }
 
   function onListKeydown(ev) {
     var card = ev.target.closest(".purchase-card");
     if (card && ev.target === card && (ev.key === "Enter" || ev.key === " ")) {
       ev.preventDefault();
-      togglePurchaseCard(card);
-      return;
+      openPurchaseDetails(card.getAttribute("data-id"));
     }
-    var menu = ev.target.closest(".purchase-menu");
-    var more = ev.target.closest(".purchase-more");
-    if (more && (ev.key === "ArrowDown" || ev.key === "Enter" || ev.key === " ")) {
-      ev.preventDefault();
-      openPurchaseMenu(more);
-      return;
+  }
+
+  function onPurchaseDetailClick(ev) {
+    var btn = ev.target.closest("button[data-action]");
+    if (!btn || !purchaseDetailId) return;
+    var id = purchaseDetailId;
+    if (btn.getAttribute("data-action") === "edit") {
+      closePurchaseDetails();
+      openSheet(findPurchase(id));
     }
-    if (!menu || menu.hidden) return;
-    var items = menu.querySelectorAll("[role='menuitem']");
-    var index = Array.prototype.indexOf.call(items, ev.target);
-    if (ev.key === "ArrowDown") {
-      ev.preventDefault();
-      items[(index + 1) % items.length].focus();
-    } else if (ev.key === "ArrowUp") {
-      ev.preventDefault();
-      items[(index - 1 + items.length) % items.length].focus();
-    } else if (ev.key === "Home") {
-      ev.preventDefault();
-      items[0].focus();
-    } else if (ev.key === "End") {
-      ev.preventDefault();
-      items[items.length - 1].focus();
-    } else if (ev.key === "Escape") {
-      ev.preventDefault();
-      closePurchaseMenus();
-      var toggle = menu.parentNode.querySelector(".purchase-more");
-      if (toggle) toggle.focus();
-    }
+    if (btn.getAttribute("data-action") === "delete") deletePurchase(id);
   }
 
   function onKeydown(ev) {
     if (ev.key === "Escape") {
-      if (document.querySelector(".purchase-menu:not([hidden])")) {
-        closePurchaseMenus();
+      var detailRoot = $("purchase-detail-root");
+      if (detailRoot && !detailRoot.hidden) {
+        closePurchaseDetails();
         ev.preventDefault();
         return;
       }
@@ -2671,7 +2615,13 @@
     fillSelects();
     applyLoadResult(loadStore());
 
-    el.btnAdd.addEventListener("click", function () { openSheet(null); });
+    el.btnAdd.addEventListener("click", function () {
+      if (recoveryState.active) {
+        openRecoveryModal();
+        return;
+      }
+      setTab("quick");
+    });
     el.btnCancel.addEventListener("click", closeSheet);
     el.sheetBackdrop.addEventListener("click", closeSheet);
     el.btnSave.addEventListener("click", saveForm);
@@ -2732,9 +2682,9 @@
     });
     el.purchaseList.addEventListener("click", onListClick);
     el.purchaseList.addEventListener("keydown", onListKeydown);
-    document.addEventListener("click", function (ev) {
-      if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
-    });
+    if ($("purchase-detail-close")) $("purchase-detail-close").addEventListener("click", closePurchaseDetails);
+    if ($("purchase-detail-backdrop")) $("purchase-detail-backdrop").addEventListener("click", closePurchaseDetails);
+    if ($("purchase-detail-root")) $("purchase-detail-root").addEventListener("click", onPurchaseDetailClick);
     el.btnExport.addEventListener("click", exportJson);
     el.btnImport.addEventListener("click", openImportPicker);
     el.importFile.addEventListener("change", onImportFile);

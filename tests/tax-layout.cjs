@@ -78,7 +78,10 @@ function centerDelta(box, inner) {
     });
 
     await withPage({lang: "en"}, async page => {
-      await page.click("#btn-add");
+      await page.click("#tab-quick");
+      await page.click("#q-tools > summary");
+      await page.click('#q-tools [data-do="full"]');
+      await page.waitForSelector("#sheet-root:not([hidden])");
       await page.fill("#field-amount", "1800");
       assert.equal(await page.inputValue("#field-tax"), "164");
       await page.click("#btn-tax-8");
@@ -110,14 +113,14 @@ function centerDelta(box, inner) {
       await page.reload();
       await page.click("#tab-purchases");
       const matchCard = page.locator(".purchase-card").filter({hasText: "Match Shop"});
-      await matchCard.locator(".purchase-more").click();
-      await matchCard.locator('[data-action="edit"]').click();
+      await matchCard.click();
+      await page.click("#purchase-detail-edit");
       await page.fill("#field-amount", "10000");
       assert.equal(await page.inputValue("#field-tax"), "909");
       await page.click("#btn-cancel");
       const customCard = page.locator(".purchase-card").filter({hasText: "Custom Shop"});
-      await customCard.locator(".purchase-more").click();
-      await customCard.locator('[data-action="edit"]').click();
+      await customCard.click();
+      await page.click("#purchase-detail-edit");
       await page.fill("#field-amount", "10000");
       assert.equal(await page.inputValue("#field-tax"), "150");
       assert.equal(await page.locator("#btn-tax-auto").isVisible(), true);

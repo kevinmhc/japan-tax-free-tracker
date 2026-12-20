@@ -418,6 +418,21 @@
     </div>
   </div>
 
+  <div class="modal-root" id="purchase-detail-root" hidden>
+    <div class="modal-backdrop" id="purchase-detail-backdrop"></div>
+    <div class="modal purchase-detail-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-detail-title">
+      <header class="purchase-detail-head">
+        <h2 id="purchase-detail-title"></h2>
+        <button type="button" class="purchase-detail-close" id="purchase-detail-close" aria-label="關閉">×</button>
+      </header>
+      <div class="purchase-detail-body" id="purchase-detail-body"></div>
+      <div class="modal-actions purchase-detail-actions">
+        <button type="button" class="btn-secondary" id="purchase-detail-edit" data-action="edit">編輯</button>
+        <button type="button" class="btn-danger-ghost" id="purchase-detail-delete" data-action="delete">刪除</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-root" id="import-modal" hidden>
     <div class="modal-backdrop" data-close="import"></div>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">

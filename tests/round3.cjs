@@ -61,45 +61,16 @@ const SAMPLE = {
     await withPage(async page => {
       await page.click("#tab-purchases");
       const card = page.locator(".purchase-card").filter({hasText: "UNIQLO"});
-      assert.equal(await card.getAttribute("aria-expanded"), "false");
       assert.equal(await card.getAttribute("tabindex"), "0");
-      assert.ok(await card.getAttribute("aria-controls"));
-      assert.equal(await card.locator(".purchase-details").isVisible(), false);
-      assert.equal(await page.locator(".purchase-card").getByText("詳情", {exact: true}).count(), 0);
-      const chevron = card.locator(".purchase-chevron");
-      const closed = await chevron.evaluate(el => getComputedStyle(el).transform);
-      await card.locator(".purchase-amount").scrollIntoViewIfNeeded();
-      await page.evaluate(() => window.scrollTo(0, Math.max(0, window.scrollY)));
-      const before = await page.evaluate(() => window.scrollY);
-      await page.evaluate(() => document.querySelector('.purchase-card[data-id="p1"] .purchase-amount').click());
-      assert.equal(await card.getAttribute("aria-expanded"), "true");
-      assert.equal(await card.locator(".purchase-notes").isVisible(), true);
-      const opened = await chevron.evaluate(el => getComputedStyle(el).transform);
-      assert.notEqual(opened, closed);
-      assert.equal(await page.evaluate(() => window.scrollY), before);
-      await page.evaluate(() => document.querySelector('.purchase-card[data-id="p1"] h3').click());
-      assert.equal(await card.getAttribute("aria-expanded"), "false");
-      assert.equal(await page.evaluate(() => window.scrollY), before);
-
-      await card.focus();
-      await page.keyboard.press("Enter");
-      assert.equal(await card.getAttribute("aria-expanded"), "true");
-      await page.keyboard.press(" ");
-      assert.equal(await card.getAttribute("aria-expanded"), "false");
-
-      await card.locator(".purchase-more").click();
-      assert.equal(await card.getAttribute("aria-expanded"), "false");
-      assert.equal(await card.locator('[data-action="edit"]').isVisible(), true);
-      await card.locator('[data-action="edit"]').click();
+      assert.equal(await card.getAttribute("role"), "button");
+      await card.click();
+      await page.waitForSelector("#purchase-detail-root:not([hidden])");
+      assert.match(await page.locator("#purchase-detail-body").innerText(), /card note/);
+      await page.click("#purchase-detail-edit");
       await page.waitForSelector("#sheet-root:not([hidden])");
       await page.click("#btn-cancel");
       await page.waitForSelector("#sheet-root[hidden]", {state: "attached"});
-      assert.equal(await card.getAttribute("aria-expanded"), "false");
-
-      await card.locator("h3").click();
-      await card.locator(".est-details summary").click();
-      assert.equal(await card.getAttribute("aria-expanded"), "true");
-      console.log("PASS purchase card body toggles details, chevron rotates, scroll stays, keyboard works, and nested actions stay independent");
+      console.log("PASS purchase row opens the details modal and Edit still reaches the existing editor");
     });
 
     await withPage(async page => {
@@ -148,6 +119,9 @@ const SAMPLE = {
     await withPage(async page => {
       await page.click("#tab-purchases");
       await page.click("#btn-add");
+      await page.waitForSelector("#view-quick:not([hidden])");
+      if (!(await page.locator("#q-tools").evaluate(node => node.open))) await page.click("#q-tools > summary");
+      await page.click('#q-tools [data-do="full"]');
       await page.waitForSelector("#sheet-root:not([hidden])");
       await page.selectOption("#field-trip", {label: "＋ 新增行程"});
       assert.equal(await page.locator("#new-trip-field").isVisible(), true);
@@ -176,7 +150,12 @@ const SAMPLE = {
       assert.deepEqual(await tripNames(page), []);
       assert.equal((await stored(page)).purchases.some(p => p.shop === "Full Trip Shop"), false);
 
+      await page.click("#tab-purchases");
       await page.click("#btn-add");
+      await page.waitForSelector("#view-quick:not([hidden])");
+      if (!(await page.locator("#q-tools").evaluate(node => node.open))) await page.click("#q-tools > summary");
+      await page.click('#q-tools [data-do="full"]');
+      await page.waitForSelector("#sheet-root:not([hidden])");
       await page.selectOption("#field-trip", {label: "＋ 新增行程"});
       await page.fill("#field-shop", "Full Trip Shop");
       await page.fill("#field-date", "2026-12-21");
@@ -191,8 +170,8 @@ const SAMPLE = {
       assert.equal(afterFull.checks["jtf:trips"].some(t => t.name === "Nara"), true);
 
       const card = page.locator(".purchase-card").filter({hasText: "Full Trip Shop"});
-      await card.locator(".purchase-more").click();
-      await card.locator('[data-action="edit"]').click();
+      await card.click();
+      await page.click("#purchase-detail-edit");
       await page.selectOption("#field-trip", {label: "＋ 新增行程"});
       await page.fill("#new-trip-name", "Osaka Day");
       await page.fill("#new-trip-start", "2026-12-21");
@@ -201,8 +180,8 @@ const SAMPLE = {
       await page.waitForSelector("#sheet-root[hidden]", {state: "attached"});
       assert.equal((await tripNames(page)).includes("Osaka Day"), false);
 
-      await card.locator(".purchase-more").click();
-      await card.locator('[data-action="edit"]').click();
+      await card.click();
+      await page.click("#purchase-detail-edit");
       await page.selectOption("#field-trip", {label: "＋ 新增行程"});
       await page.fill("#new-trip-name", "Osaka Day");
       await page.fill("#new-trip-start", "2026-12-21");

@@ -228,7 +228,7 @@ function serve(dir, pagesRedirect) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-7"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-8"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
