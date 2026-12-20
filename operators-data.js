@@ -11,7 +11,7 @@
 
   var SRC = {
     official: { zh: "官方", en: "Official" },
-    operator: { zh: "業者", en: "Operator" },
+    operator: { zh: "退稅公司", en: "Operator" },
     store: { zh: "店舖", en: "Store" },
     industry: { zh: "業界", en: "Industry" },
     thirdParty: { zh: "第三方（未確認）", en: "Third-party (unconfirmed)" }
@@ -54,17 +54,17 @@
         { storeNote: true }
       ),
       feeCard: field(
-        "業者無另列綁卡費。若扣完店舖手續費後少過 ¥2,000，Visa 每筆再收 US$0.70。加拿大、巴西 Visa 唔退。發卡行或會收外匯／海外手續費。",
+        "退稅公司無另列綁卡費。若扣完店舖手續費後少過 ¥2,000，Visa 每筆再收 US$0.70。加拿大、巴西 Visa 唔退。發卡行或會收外匯／海外手續費。",
         "No separate J&J card-registration fee stated. Visa adds US$0.70 if the refund after the shop fee is under ¥2,000. No Visa refunds to Canada or Brazil. Your issuer may add FX fees.",
         "operator"
       ),
       feeCash: field(
-        "先扣店舖／業者費，再加 Cash Japan 退稅額 10%，或 Glory 嘅機台費。",
+        "先扣店舖／退稅公司費，再加 Cash Japan 退稅額 10%，或 Glory 嘅機台費。",
         "Shop/operator fee, plus Cash Japan’s 10% of the refund or Glory’s machine fee.",
         "operator"
       ),
       cvv: field(
-        "業者規定信用卡要做 3-D Secure。表格使唔使填 CVV，業者頁面未寫明。旅客實測同媒體報道話要填 CVV（第三方，未確認）。",
+        "退稅公司規定信用卡要做 3-D Secure。表格使唔使填 CVV，退稅公司頁面未寫明。旅客實測同媒體報道話要填 CVV（第三方，未確認）。",
         "Operator: cards need 3-D Secure. Whether the form also asks for CVV is not stated on the operator pages read. Traveller tests and media report that CVV is required (third-party, unconfirmed).",
         "operator",
         { value: "3ds", thirdPartyNote: true }
@@ -116,18 +116,18 @@
         { storeNote: true }
       ),
       feeCard: field(
-        "業者無另列信用卡手續費；仍會扣該店嘅退稅手續費。發卡行或會收外匯費。",
+        "退稅公司無另列信用卡手續費；仍會扣該店嘅退稅手續費。發卡行或會收外匯費。",
         "No separate published Global Blue card fee; the shop’s refund fee still applies. Your issuer may add FX fees.",
         "operator"
       ),
       feeCash: field(
-        "機場領現：Cash Japan 再收退稅額 10%（疊加店舖手續費）。市區領現 5%（¥150–¥500）只係第三方報道，店舖／業者頁面未確認。",
+        "機場領現：Cash Japan 再收退稅額 10%（疊加店舖手續費）。市區領現 5%（¥150–¥500）只係第三方報道，店舖／退稅公司頁面未確認。",
         "Airport cash: Cash Japan takes another 10% of the refund, on top of the shop fee. A 5% (¥150–¥500) city-cash fee appears only in third-party reports and is unconfirmed on the store or operator pages read.",
         "operator",
         { thirdPartyNote: true }
       ),
       cvv: field(
-        "業者條款未寫明要唔要 CVV。旅客實測同媒體報道：只要卡號、持卡人姓名同到期日，唔使 CVV（第三方，未確認）。",
+        "退稅公司條款未寫明要唔要 CVV。旅客實測同媒體報道：只要卡號、持卡人姓名同到期日，唔使 CVV（第三方，未確認）。",
         "Not stated on the operator terms read. Traveller tests and media report only card number, name and expiry — no CVV (third-party, unconfirmed).",
         "thirdParty",
         { value: "unconfirmed" }
@@ -203,7 +203,7 @@
         "operator"
       ),
       stores: field(
-        "三井 Outlet、LaLaport、Canal City 博多等 PIE VAT Station（業界／業者）。",
+        "三井 Outlet、LaLaport、Canal City 博多等 PIE VAT Station（業界／退稅公司）。",
         "Mitsui Outlet Parks, LaLaport, Canal City Hakata and other PIE VAT Stations (industry / operator).",
         "industry"
       ),
@@ -452,7 +452,7 @@
         { confirmed: false }
       ),
       deadline: field(
-        "未另列業者期限。官方只寫過關確認之後先處理退稅。",
+        "未另列退稅公司期限。官方只寫過關確認之後先處理退稅。",
         "No separate operator deadline stated. Official guide: refund processing follows customs confirmation.",
         "operator",
         { confirmed: false }
@@ -515,12 +515,12 @@
         "operator"
       ),
       deadline: field(
-        "未另列業者登記期限。海關 90 日由取貨日起計。",
+        "未另列退稅公司登記期限。海關 90 日由取貨日起計。",
         "No separate operator registration deadline found. The 90-day customs period is counted from the pickup date.",
         "operator"
       ),
       stores: field(
-        "只限 WAmazing Shop 網上訂購、日本取貨。唔係一般街舖嘅退稅業者。注意另有 Digital Wallet 嘅「TAX REFUND JAPAN」，係 SAMURAI TAX 嘅匯款伙伴，唔係同一間。",
+        "只限 WAmazing Shop 網上訂購、日本取貨。唔係一般街舖嘅退稅公司。注意另有 Digital Wallet 嘅「TAX REFUND JAPAN」，係 SAMURAI TAX 嘅匯款伙伴，唔係同一間。",
         "WAmazing Shop online orders picked up in Japan only — not a high-street store operator. A separately named “TAX REFUND JAPAN” (Digital Wallet) is the payout partner for SAMURAI TAX, not the same service.",
         "operator"
       ),
@@ -538,7 +538,7 @@
       company: "IntaSect Communications",
       searchText: "InTaxFree IntaSect インタセクト Cash Japan Glory",
       account: field(
-        "商戶頁寫：購物時或喺業者 App 登記卡號或電子錢包代碼。旅客端 App／網站流程今次未核對，細節未確認。",
+        "商戶頁寫：購物時或喺退稅公司 App 登記卡號或電子錢包代碼。旅客端 App／網站流程今次未核對，細節未確認。",
         "The merchant page says you register a card number or e-money code at purchase or in the operator’s app. The shopper-facing app/site flow was not verified this round (details unconfirmed).",
         "operator",
         { value: "unconfirmed", confirmed: false }
@@ -562,7 +562,7 @@
         { confirmed: false }
       ),
       feeCash: field(
-        "業者自身現金費未確認；領現時仍會加 Cash Japan 10% 或 Glory 機台費。",
+        "退稅公司自身現金費未確認；領現時仍會加 Cash Japan 10% 或 Glory 機台費。",
         "The operator’s own cash fee is unconfirmed. A Cash Japan 10% or Glory machine fee would still apply at payout.",
         "operator",
         { confirmed: false }
@@ -727,7 +727,7 @@
       company: "キャッシュジャパン株式会社",
       searchText: "Cash Japan キャッシュジャパン 成田 關西 神戶 福岡 新千歲 中部 10%",
       account: field(
-        "唔使開 Cash Japan 帳戶。用購物時同一本護照，喺機台或櫃位掃描／出示。不過有啲退稅業者（例如 JPrefund）仍要你事先選機場現金。",
+        "唔使開 Cash Japan 帳戶。用購物時同一本護照，喺機台或櫃位掃描／出示。不過有啲退稅公司（例如 JPrefund）仍要你事先選機場現金。",
         "No Cash Japan account. Scan or show the same passport used at the shop. Some refund operators (for example JPrefund) still want you to choose airport cash first.",
         "operator",
         { value: "no" }
@@ -739,7 +739,7 @@
         { value: "yes" }
       ),
       feeGeneral: field(
-        "收退稅業者指示嘅退稅額 10%，同店舖／業者手續費分開計。條款寫每筆或會有上下限，但 Cash Japan 條款無寫日圓金額。扣費後再按 ¥50 單位四捨五入。",
+        "收退稅公司指示嘅退稅額 10%，同店舖／退稅公司手續費分開計。條款寫每筆或會有上下限，但 Cash Japan 條款無寫日圓金額。扣費後再按 ¥50 單位四捨五入。",
         "10% of the refund amount the operator instructs, charged separately from shop or operator fees. Terms say a per-transaction minimum or maximum may apply, but they do not state the yen amounts. The amount after the fee is then rounded to the nearest ¥50.",
         "operator"
       ),
@@ -761,7 +761,7 @@
         { value: "na" }
       ),
       methods: field(
-        "只付日圓現金。合作業者（2026年11月1日條款）：GMO（J-TaxRefund）、Global Blue TFS Japan、SB Payment Service（JPrefund）、IntaSect（InTaxFree）。名單以外嘅業者唔得。",
+        "只付日圓現金。合作退稅公司（2026年11月1日條款）：GMO（J-TaxRefund）、Global Blue TFS Japan、SB Payment Service（JPrefund）、IntaSect（InTaxFree）。名單以外嘅退稅公司唔得。",
         "Yen cash only. Operators in the 1 Nov 2026 terms: GMO (J-TaxRefund), Global Blue TFS Japan, SB Payment Service (JPrefund), IntaSect (InTaxFree). Other operators are not paid.",
         "operator"
       ),
@@ -771,7 +771,7 @@
         "operator"
       ),
       stores: field(
-        "視乎購物嗰間舖用邊個退稅業者，唔係 Cash Japan 自己揀店。",
+        "視乎購物嗰間舖用邊間退稅公司，唔係 Cash Japan 自己揀店。",
         "Depends on which refund operator the shop uses — Cash Japan does not pick the shops.",
         "operator"
       ),
@@ -789,7 +789,7 @@
       company: "GLORY LTD. / Japan Airport Terminal",
       searchText: "Glory Self Tax Refund 羽田 成田 那霸 1.1% Haneda Naha",
       account: field(
-        "唔使開 Glory 帳戶。機台掃護照。官網寫使用前必須事先向退稅業者登記資料。",
+        "唔使開 Glory 帳戶。機台掃護照。官網寫使用前必須事先向退稅公司登記資料。",
         "No Glory account. Scan your passport at the machine. The site says you must register your information with the refund operator in advance.",
         "operator",
         { value: "no" }
@@ -801,7 +801,7 @@
         { value: "yes" }
       ),
       feeGeneral: field(
-        "Glory 條款（2026年11月1日生效）：機台費可以係未稅購物額 1.1%（含稅），或者用 Glory 指定比率乘以扣完業者費之後嘅退稅額。少過 ¥100 嘅零數會捨去（最少出 ¥100）。",
+        "Glory 條款（2026年11月1日生效）：機台費可以係未稅購物額 1.1%（含稅），或者用 Glory 指定比率乘以扣完退稅公司費之後嘅退稅額。少過 ¥100 嘅零數會捨去（最少出 ¥100）。",
         "Glory terms (effective 1 Nov 2026): the machine fee is either 1.1% (tax incl.) of the pre-tax purchase price, or a Glory rate applied to the refund left after the operator’s fees. Fractions under ¥100 are dropped (minimum payout ¥100).",
         "operator"
       ),
@@ -811,7 +811,7 @@
         "operator"
       ),
       feeCash: field(
-        "同上：未稅價 1.1%（含稅），或 Glory 另一計算方式。最高 ¥1,000,000，業者可以另設更低上限。一本護照一次辦理。",
+        "同上：未稅價 1.1%（含稅），或 Glory 另一計算方式。最高 ¥1,000,000，退稅公司可以另設更低上限。一本護照一次辦理。",
         "As above: 1.1% (tax incl.) of the pre-tax price, or Glory’s alternative rate. Maximum ¥1,000,000; operators may set a lower cap. One passport per transaction.",
         "operator"
       ),
@@ -822,7 +822,7 @@
         { value: "na" }
       ),
       methods: field(
-        "只付日圓現金。合作業者：J&J Tax Free、Smart Technologies & Resources（JPrefund）、Global Tax Free-Planet、AddSmart、LINKTIVITY、IntaSect。名單無 Global Blue。",
+        "只付日圓現金。合作退稅公司：J&J Tax Free、Smart Technologies & Resources（JPrefund）、Global Tax Free-Planet、AddSmart、LINKTIVITY、IntaSect。名單無 Global Blue。",
         "Yen cash only. Operators: J&J Tax Free, Smart Technologies & Resources (JPrefund), Global Tax Free-Planet, AddSmart, LINKTIVITY, IntaSect. Global Blue is not on the list.",
         "operator"
       ),
@@ -832,7 +832,7 @@
         "operator"
       ),
       stores: field(
-        "視乎購物嗰間舖用邊個退稅業者。",
+        "視乎購物嗰間舖用邊間退稅公司。",
         "Depends on which refund operator the shop uses.",
         "operator"
       ),
@@ -1169,7 +1169,7 @@
         known: true,
         model: "none",
         rate: 0,
-        labelZh: "PPIH 本身唔收退稅手續費；機場現金仍可能有網絡費。合作業者未由店舖官方確認，所以唔套用 Cash Japan／Glory 名單。",
+        labelZh: "PPIH 本身唔收退稅手續費；機場現金仍可能有網絡費。合作退稅公司未由店舖官方確認，所以唔套用 Cash Japan／Glory 名單。",
         labelEn: "PPIH charges no refund fee of its own; airport cash may still carry a network fee. The operator is unconfirmed, so Cash Japan / Glory lists are not applied."
       }
     }
@@ -1451,7 +1451,7 @@
     var meta = metaByPurchaseName(p.operator);
     if (method === "cash") {
       if (!meta || meta.cashSupported === "no") {
-        cashNote = { zh: "呢個業者官方列明唔支援機場現金。", en: "This operator’s official material does not support airport cash." };
+        cashNote = { zh: "呢間退稅公司官方列明唔支援機場現金。", en: "This operator’s official material does not support airport cash." };
         known = false;
       } else if (meta.cashSupported === "unconfirmed" || !meta.cashNetworks || !meta.cashNetworks.length) {
         cashNote = { zh: "機場現金是否適用未確認，所以現金網絡費估唔到。", en: "Airport cash is unconfirmed, so a network fee cannot be estimated." };
@@ -1463,7 +1463,7 @@
         if (atAirport) {
           candidates = candidates.filter(function (n) { return atAirport.indexOf(n) !== -1; });
           if (!candidates.length) {
-            cashNote = { zh: "呢個機場嘅公開名單，冇呢個業者可用嘅現金網絡。", en: "This airport’s published lists have no cash network that pays this operator." };
+            cashNote = { zh: "呢個機場嘅公開名單，冇呢間退稅公司可用嘅現金網絡。", en: "This airport’s published lists have no cash network that pays this operator." };
             known = false;
           }
         }
@@ -1471,7 +1471,7 @@
           var remainingMin = Math.max(0, tax - (opFee.known ? opFee.max : 0));
           var remainingMax = Math.max(0, tax - (opFee.known ? opFee.min : 0));
           if (!opFee.known) {
-            notes.push({ zh: "業者手續費未確認，現金網絡費亦無法準確估計。", en: "The operator fee is unknown, so the cash-network fee cannot be estimated accurately." });
+            notes.push({ zh: "退稅公司手續費未確認，現金網絡費亦無法準確估計。", en: "The operator fee is unknown, so the cash-network fee cannot be estimated accurately." });
             known = false;
           } else {
             var nMin = Infinity;

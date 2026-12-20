@@ -223,7 +223,7 @@
       if(p.status==="refund_received") return valid(m.actual)?[]:[l("補實收金額","Enter amount received")];
       if(!done(p) && dep && dep<p.date) out.push(l("離境早過購買日","Departure before purchase"));
       if(!done(p)&&daysUntil(customsDeadline(p.date))>=0 && daysUntil(customsDeadline(p.date))<=14) out.push(l("海關期限","Customs due")+" · "+customsDeadline(p.date));
-      if(m.failed) out.push(l("退款失敗，聯絡業者","Failed · contact provider"));
+      if(m.failed) out.push(l("退款失敗，聯絡退稅公司","Failed · contact provider"));
       if(m.draft) out.push(l("補退稅公司","Add provider"));
       if(m.missing) out.push(l("商品不齊，整單有風險","Missing goods · entire receipt at risk"));
       if(needsRegistration(p)) out.push((p.operatorDeadline && daysUntil(p.operatorDeadline)<0?l("已過登記期限","Registration overdue"):l("待登記","Register"))+(p.operatorDeadline?" · "+p.operatorDeadline:""));
@@ -342,6 +342,13 @@
         <input id="q-date" type="date" required aria-label="${l("購買日","Purchase date")}" value="${todayIso()}">
       </label>
       <select id="q-trip" aria-label="${l("儲存至行程","Save to trip")}" required ${tripNames().some(Boolean)?"":"hidden"}>${tripOptions(todayIso())}</select>
+      <label class="q-company"><span>${l("退稅公司","Refund provider")}</span>
+        <select id="q-operator">
+          <option value="">${l("稍後補填","Add later")}</option>
+          ${Array.from(el.operator.options).filter(o=>o.value).map(o=>`<option value="${e(o.value)}">${o.value==="Other"?l("其他","Other"):e(o.value)}</option>`).join("")}
+        </select>
+      </label>
+      <input id="q-other" hidden maxlength="80" autocomplete="off" aria-label="${l("其他公司名稱","Company name")}" placeholder="${l("收據上嘅公司名稱","Company on receipt")}">
       <button class="jc-main">${l("儲存","Save")}</button>
       </section>
       <details id="q-tools"><summary>${l("更多工具","More tools")}</summary>
@@ -398,9 +405,13 @@
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
       if(!scanned && val("q-rate")==="mixed" && (!val("q-eight") || !valid(+val("q-eight")) || +val("q-eight")>amount))
         return alert(l("請核對 8% 含稅額","Check the 8% portion"));
+      const operator=val("q-operator"),operatorOther=operator==="Other"?val("q-other"):"";
       if(full) {
         openSheet(null,scanned);
         if(!el.sheetRoot.hidden) {
+          el.operator.value=operator;
+          el.operatorOther.value=operatorOther;
+          el.operator.dispatchEvent(new Event("change"));
           el.notes.value=priceNote(); el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
           el.date.value=val("q-date"); fillEditorTrip(null,val("q-trip").startsWith(":")?trip:undefined); el.date.dispatchEvent(new Event("change")); updateEstimateBox();updateMinWarn();
         }
@@ -412,14 +423,19 @@
       if(val("q-net") && (!valid(+val("q-net")) || +val("q-net")>tax))
         return alert(l("淨退款應為介乎零同稅額嘅整數","Enter a whole net refund between zero and tax"));
       if(!shop || !val("q-tax") || !valid(amount)||!amount||!valid(tax)||tax>amount) return alert(l("請核對金額同店名","Check the amounts and shop"));
-      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date:val("q-date"),trip,operator:"Other",operatorOther:"…",status:"not_registered"},true);
+      if(operator==="Other" && (!operatorOther || operatorOther==="…")) {
+        $("q-other").focus();
+        return alert(l("請輸入公司名稱","Enter the company name"));
+      }
+      const date=val("q-date"),operatorDeadline=operatorsApi().registrationDeadline(date,operator==="Other"?"":operator);
+      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date,trip,operator:operator||"Other",operatorOther:operator?operatorOther:"…",operatorDeadline,status:"not_registered"},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
       const next=cloneStore(state.store);
       revealPurchase(next,p.trip);
       next.purchases.push(p);
-      next.checks[key(p.id)]={draft:true};
+      next.checks[key(p.id)]=operator?{}:{draft:true};
       markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":"));
       if(save(next)) setTab("purchases");
     }
@@ -434,7 +450,7 @@
           const pending=p.status==="customs_done";
           return `<form id="refund-${i}" class="jc-box" data-refund="${i}">
             <h2>${e(p.shop)} · ${e(m.failed?l("退款失敗","Failed"):statusLabel(p.status))}</h2>
-            <small>${e(p.date)} · ${e(p.trip)} · ${e(m.draft?l("待補業者","Add provider"):p.operator)} · ${yen(p.amount)}</small>
+            <small>${e(p.date)} · ${e(p.trip)} · ${e(m.draft?l("待補退稅公司","Add provider"):(p.operatorOther||p.operator))} · ${yen(p.amount)}</small>
             <p>${l("預計","Estimate")} ${est.known?range(est.netMin,est.netMax):"—"} ${e(gap)}</p>
             <details><summary>${l("費用詳情","Fee details")}</summary><small>${e(estimateNotes(est).join(" "))}</small></details>
             <b>${e(risks(p).join(" · "))}</b>
@@ -444,7 +460,7 @@
             ${typeof m.since==="string" && m.since && p.status!=="refund_received" && daysUntil(m.since)<=0?`<small>${l("已等候","Waiting")} ${-daysUntil(m.since)} ${l("日","days")}</small>`:""}
             ${[[pending,"pending",l("已過海關，仍待登記","Customs done, registration pending")],[true,"missing",l("有商品已用或不齊","Goods used or missing")],[true,"failed",l("退款失敗，需跟進","Failed, follow up")]].map(([show,k,label])=>show?`<label class="jc-check"><input type="checkbox" id="${k}-${i}" ${m[k]===true?"checked":""}>${label}</label>`:"").join("")}
             <div class="jc-grid">${btn("edit:"+i,l("編輯交易","Edit purchase"))}<button class="jc-main">${l("儲存","Save")}</button></div>
-            ${/^https:\/\//.test(url)?link(url,l("業者網站","Provider website")):btn("operators",l("查業者","Providers"))}</form>`;
+            ${/^https:\/\//.test(url)?link(url,l("退稅公司網站","Provider website")):btn("operators",l("查退稅公司","Providers"))}</form>`;
         }).join(""):btn("quick",l("新增第一筆","Add first purchase")));
     }
     function reconcile(i) {
@@ -495,7 +511,7 @@
       if(Object.hasOwn(glory,port)) lines.push(link("https://www.glory.co.jp/selftaxrefund/en/","Glory")+e(glory[port]));
       if(!lines.length) return "";
       return '<details><summary>'+l("現金退款地點及時間","Cash collection locations and hours")+'</summary>'+
-        lines.join("<br>")+'<small>JST · 2026-12-20 · '+l("現金點唔等同海關機。服務視乎業者，出發前請覆核。","Separate from customs. Check provider compatibility and hours before travel.")+'</small></details>';
+        lines.join("<br>")+'<small>JST · 2026-12-20 · '+l("現金點唔等同海關機。服務視乎退稅公司，出發前請覆核。","Separate from customs. Check provider compatibility and hours before travel.")+'</small></details>';
     }
     function departure(list) {
       const t=current(),port=state.store.airport;
@@ -604,6 +620,7 @@
         if(f.hasAttribute("data-refund")) reconcile(+f.dataset.refund);
       });
       document.addEventListener("change",ev=>{
+        if(ev.target.id==="q-operator") $("q-other").hidden=ev.target.value!=="Other";
         if(["q-date","q-trip"].includes(ev.target.id)) updateQuickTrip(ev.target.id);
         if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
         if(ev.target.id==="q-photo") photo(ev.target.files[0]);

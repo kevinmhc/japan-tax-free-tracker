@@ -91,8 +91,12 @@ const server=createServer((req,res)=>{
   for(const [shop,date] of [["First","2026-12-01"],["Latest","2026-12-02"]]){
     await p.click("#tab-quick");
     await p.fill("#q-shop",shop);await p.fill("#q-date",date);await p.fill("#q-amount","11000");
+    if(shop==="First") await p.selectOption("#q-operator","Global Blue");
     await p.click("#jc-quick section .jc-main");
   }
+  await p.locator(".purchase-card").filter({hasText:"First"}).locator('[data-action="edit"]').click();
+  assert.equal(await p.inputValue("#field-operator"),"Global Blue");
+  await p.click("#btn-cancel");
   await p.click("#tab-home");
   await p.click('[data-do="review:0"]');
   assert.equal(await p.inputValue("#field-shop"),"Latest");

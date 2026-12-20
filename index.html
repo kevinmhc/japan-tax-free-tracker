@@ -129,7 +129,7 @@
         <div class="group-toggle" role="group" data-i18n-aria="purchases.groupAria" aria-label="分組">
           <div class="segmented segmented-compact" id="group-by">
             <label class="segment"><input type="radio" name="group-by" value="date" checked><span data-i18n="purchases.groupDate">日期</span></label>
-            <label class="segment"><input type="radio" name="group-by" value="operator"><span data-i18n="purchases.groupOperator">業者</span></label>
+            <label class="segment"><input type="radio" name="group-by" value="operator"><span data-i18n="purchases.groupOperator">退稅公司</span></label>
             <label class="segment"><input type="radio" name="group-by" value="trip"><span data-i18n="purchases.groupTrip">行程</span></label>
           </div>
         </div>
@@ -305,18 +305,18 @@
 
         <div class="ios-group">
           <label class="field">
-            <span class="field-label" data-i18n="form.operator">退稅業者</span>
+            <span class="field-label" data-i18n="form.operator">退稅公司</span>
             <select id="field-operator" name="operator" required>
               <option value="">請選擇…</option>
             </select>
           </label>
           <label class="field" id="other-operator-field" hidden>
-            <span class="field-label" data-i18n="form.operatorOther">其他業者名稱</span>
+            <span class="field-label" data-i18n="form.operatorOther">其他公司名稱</span>
             <input type="text" id="field-operator-other" name="operatorOther" maxlength="80" autocomplete="off" data-i18n-placeholder="form.operatorOtherPh" placeholder="收據上嘅名稱">
           </label>
           <div class="operator-info" id="operator-info" hidden></div>
           <div class="field field-toggle">
-            <span class="field-label" id="registered-label" data-i18n="form.registered">已向業者登記</span>
+            <span class="field-label" id="registered-label" data-i18n="form.registered">已向退稅公司登記</span>
             <div class="segmented" role="group" aria-labelledby="registered-label">
               <label class="segment">
                 <input type="radio" name="registered" id="registered-no" value="no" checked>
@@ -329,9 +329,9 @@
             </div>
           </div>
           <label class="field">
-            <span class="field-label"><span data-i18n="form.opDeadline">業者登記期限</span> <span class="optional" data-i18n="form.optional">選填</span></span>
+            <span class="field-label"><span data-i18n="form.opDeadline">退稅公司登記期限</span> <span class="optional" data-i18n="form.optional">選填</span></span>
             <input type="date" id="field-operator-deadline" name="operatorDeadline">
-            <p class="field-help" id="deadline-help" data-i18n="form.deadlineHelp">只有業者有寫明期限先會自動填上，你仍可改。</p>
+            <p class="field-help" id="deadline-help" data-i18n="form.deadlineHelp">只有退稅公司有寫明期限先會自動填上，你仍可改。</p>
           </label>
         </div>
 
@@ -351,13 +351,13 @@
           <label class="field">
             <span class="field-label"><span data-i18n="form.feePercent">手動手續費 %</span> <span class="optional" data-i18n="form.optional">選填</span></span>
             <input type="number" id="field-fee-percent" name="feePercent" inputmode="decimal" min="0" max="100" step="0.1">
-            <p class="field-help" data-i18n="form.feeHelp">若填寫，會用呢個稅額百分比取代業者／店舖手續費。選現金而且網絡費已知時，仍會加上網絡費。</p>
+            <p class="field-help" data-i18n="form.feeHelp">若填寫，會用呢個稅額百分比取代退稅公司／店舖手續費。選現金而且網絡費已知時，仍會加上網絡費。</p>
           </label>
           <div class="estimate-box" id="estimate-box"></div>
           <label class="field">
             <span class="field-label" data-i18n="form.status">退稅狀態</span>
             <select id="field-status" name="status" required></select>
-            <p class="field-help" data-i18n="form.statusHelp">改狀態會一齊更新「已向業者登記」。已過海關或已退稅唔會因為揀「唔係」而退回。已退稅唔係實收金額。</p>
+            <p class="field-help" data-i18n="form.statusHelp">改狀態會一齊更新「已向退稅公司登記」。已過海關或已退稅唔會因為揀「唔係」而退回。已退稅唔係實收金額。</p>
           </label>
           <label class="field">
             <span class="field-label"><span data-i18n="form.scannedUrl">掃描到嘅連結</span> <span class="optional" data-i18n="form.optional">選填</span></span>

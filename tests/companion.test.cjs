@@ -44,7 +44,7 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
   global.document={querySelectorAll:()=>[],addEventListener:(type,fn)=>{handlers[type]=fn;}};
   global.confirm=()=>true;
   try {
-    view=global.createCompanion({...app,state,el:{fieldAirport:get("airport")},$:get,
+    view=global.createCompanion({...app,state,el:{operator:{options:[{value:"PIE VAT"},{value:"Other"}]},fieldAirport:get("airport")},$:get,
       isEn:()=>en,escapeHtml:s=>String(s).replaceAll("<","&lt;"),cloneStore:structuredClone,
       commitStore:next=>{state.store=next;return true;},render,setTab:()=>{},newId:()=>"demo",
       todayIso:()=>"2026-12-01",operatorsApi:()=>op,estimateNotes:()=>[],statusLabel:p=>p,
