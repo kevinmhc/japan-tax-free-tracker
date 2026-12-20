@@ -35,7 +35,7 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-navigation")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-simple-add")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
   await ctx.setOffline(true);
   await p.reload();
@@ -47,12 +47,25 @@ const server=createServer((req,res)=>{
   }
   await p.reload();
   await p.click("#tab-home");
+  await p.click('#view-home .welcome [data-do="quick"]');
+  assert.equal(await p.isVisible("#q-options-tax"),false);
+  assert.equal(await p.isVisible("#q-calc"),false);
+  await p.fill("#q-date","2026-11-30");
+  assert.match(await p.innerText("#q-day-label"),/2026/);
+  await p.fill("#q-amount","2180");
+  await p.click("#q-toggle");
+  await p.selectOption("#q-rate","mixed");
+  await p.fill("#q-eight","1080");
+  await p.click("#q-toggle");
+  assert.match(await p.innerText("#q-tax-label"),/180/);
+  await p.click("#tab-home");
   await p.click('[data-do="plan"]');
   await p.fill("#jc-name","Osaka");
   await p.selectOption("#jc-port","kansai");
   await p.click("#jc-plan .jc-main");
+  assert.equal(await p.locator(".welcome").count(),0);
   await p.click('[data-do="calculator"]');
-  await p.click("#jc-quick details:last-child summary");
+  await p.click("#q-tools > details:last-child summary");
   await p.fill("#q-text","小計 10000\n合計 ￥１１，０００");
   await p.click('[data-do="read"]');
   assert.equal(await p.inputValue("#q-amount"),"11000");

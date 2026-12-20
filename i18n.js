@@ -35,7 +35,7 @@
       "purchases.groupDate": "日期",
       "purchases.groupOperator": "業者",
       "purchases.groupTrip": "行程",
-      "purchases.empty": "未有購物紀錄。加入一筆免稅購物，就可以開始追蹤期限同退稅。",
+      "purchases.empty": "未有購物紀錄。",
       "purchases.groupAria": "分組",
 
       "checklist.title": "離境清單",
@@ -315,7 +315,7 @@
       "purchases.groupDate": "Date",
       "purchases.groupOperator": "Operator",
       "purchases.groupTrip": "Trip",
-      "purchases.empty": "No purchases yet. Add a tax-free purchase to start tracking deadlines and refunds.",
+      "purchases.empty": "No purchases yet.",
       "purchases.groupAria": "Group by",
 
       "checklist.title": "Departure checklist",

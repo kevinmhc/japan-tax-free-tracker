@@ -1,7 +1,7 @@
 // Cache only complete static releases. Never cache receipt links, queries or uploads.
 const scope = self.registration.scope;
 const prefix = "jtf-shell:" + scope + ":";
-const version = prefix + "9-navigation";
+const version = prefix + "9-simple-add";
 const assets = ["index.html","styles.css?v=9","companion.css?v=9","app.js?v=9",
   "companion.js?v=9","i18n.js?v=9","operators-data.js?v=9","jsqr.js?v=9",
   "manifest.webmanifest","apple-touch-icon.png","favicon.ico","favicon.png","icon-192.png","icon-512.png"]

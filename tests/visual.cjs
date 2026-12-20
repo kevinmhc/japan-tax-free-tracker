@@ -35,6 +35,7 @@ const fs=require('node:fs');
  await p.click('[data-do="plan"]');
  await capture('trip');
  await p.click('#tab-quick');
+ await p.click('#q-tools > summary');
  await p.click('#q-calc summary');
  await p.locator('#q-calc').evaluate(el=>el.scrollIntoView({block:'start'}));
  await capture('calculator');

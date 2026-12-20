@@ -109,23 +109,33 @@
     const option=(v,label,selected)=>`<option value="${e(v)}" ${selected?"selected":""}>${e(label)}</option>`;
     const tripTitle=()=>all()?l("全部行程","All trips"):active()||l("未分類","Unassigned");
     const cfg=()=>current().currency==="TWD"?"TWD":"HKD";
+    const firstVisit=()=>!state.store.purchases.length&&!profiles(checks()).length;
+    function welcome(action="plan") {
+      return `<section class="jc-hero welcome">
+        <span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
+        <h2>${l("開始記錄免稅購物","Track your tax-free shopping")}</h2>
+        ${btn("quick",l("記低第一張單","Add first receipt"),"jc-main")}
+        ${btn(action,l("先開行程","Plan a trip first"))}
+      </section>`;
+    }
     function trips() {
       const t=current();
       const opts=tripNames().map(n=>option(":"+n,n||l("未分類","Unassigned"),!all()&&active()===n)).join("");
-      return `<div class="jc-row"><select id="jc-trip" aria-label="${l("行程","Trip")}">${option("",l("全部行程","All trips"),all())}${opts}</select>
-        ${btn("plan",l("管理行程","Plan trip"))}</div>
+      return `<div class="jc-row" ${firstVisit()?"hidden":""}><select id="jc-trip" aria-label="${l("行程","Trip")}">${option("",l("全部行程","All trips"),all())}${opts}</select>
+        ${firstVisit()?"":btn("plan",l("管理行程","Plan trip"))}</div>
         <form id="jc-plan" class="jc-box" hidden>
         ${field(l("行程名稱 · 新名會開新行程","Trip name · new name creates a trip"),"jc-name",active(),'maxlength="80" required')}
         <div class="jc-grid">${field(l("抵達","Arrival"),"jc-start",t.start,'type="date"')}
         ${field(l("離境","Departure"),"jc-end",state.store.departureDate,'type="date"')}
         <label>${l("離境機場","Airport")}<select id="jc-port">${el.fieldAirport.innerHTML}</select></label>
-        ${field(l("起飛時間（日本）","Flight (Japan)"),"jc-time",t.time,'type="time"')}
+        </div><details><summary>${l("航班、預算及匯率","Flight, budget & currency")}</summary>
+        <div class="jc-grid">${field(l("起飛時間（日本）","Flight (Japan)"),"jc-time",t.time,'type="time"')}
         ${number(l("預留分鐘","Buffer (min)"),"jc-buffer",t.buffer,'max="1439"')}
         ${number(l("購物預算 ¥","Budget ¥"),"jc-budget",t.budget)}
         <label>${l("本地貨幣","Currency")}<select id="jc-currency">${["HKD","TWD"].map(c=>option(c,c,c===cfg())).join("")}</select></label>
         ${number(l("每 ¥1 匯率","Rate per ¥1"),"jc-fx",t.fx)}
         ${number(l("海外簽賬費 %","FX fee %"),"jc-fee",t.fee,'max="100"')}
-        ${number(l("回贈 %","Reward %"),"jc-reward",t.reward,'max="100"')}</div>
+        ${number(l("回贈 %","Reward %"),"jc-reward",t.reward,'max="100"')}</div></details>
         <button class="jc-main">${l("儲存並切換","Save and switch")}</button></form>`;
     }
     function saveTrip() {
@@ -168,6 +178,7 @@
         `<small>${l("可估算","Estimated")} ${net.length}/${list.length} · ${l("未計未知費用","Excludes unknown fees")}${partial?l("，含概約金額"," · partial"):""}</small>`;
     }
     function home(list) {
+      if(firstVisit()) return welcome()+trips();
       const spent=list.reduce((a,p)=>a+p.amount,0),budget=Number(current().budget);
       const actual=list.filter(p=>p.receivedYen!=null);
       const actions=list.map((p,i)=>({p,i,w:risks(p)})).filter(x=>x.w.length);
@@ -184,20 +195,39 @@
           btn("operators",l("比較退稅公司","Compare providers")))+
         `<small id="jc-offline"></small>`;
     }
+    function dateCaption(iso) {
+      if(!iso) return l("選日期","Pick date");
+      if(iso===todayIso()) return l("今日","Today");
+      return new Date(iso+"T12:00:00").toLocaleDateString(isEn()?"en-GB":"zh-HK",
+        {year:"numeric",month:"short",day:"numeric"});
+    }
     function quick() {
       const t=current(),shops=[...new Set([...state.store.purchases.map(p=>p.shop),"UNIQLO","GU","Don Quijote","Takashimaya","MUJI"])];
       return `<h1>${l("快速記錄","Quick add")}</h1>
       <form id="jc-quick"><section class="jc-box">
       ${field(l("店舖","Shop"),"q-shop","","list=q-shops maxlength=120 required")}<datalist id="q-shops">${shops.map(n=>option(n,n,false)).join("")}</datalist>
       ${number(l("含稅總額 ¥","Total incl. tax ¥"),"q-amount","","required")}
+      <div class="q-options">
+        <label class="q-day">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+          <span id="q-day-label">${dateCaption(todayIso())}</span>
+          <input id="q-date" type="date" required aria-label="${l("購買日","Purchase date")}" value="${todayIso()}">
+        </label>
+        <button type="button" id="q-toggle" data-do="tax" aria-expanded="false" aria-controls="q-options-tax">
+          <span id="q-tax-label">${l("稅率 10%","Tax 10%")}</span> ⌄
+        </button>
+      </div>
+      <div id="q-options-tax" hidden>
       <div class="jc-grid"><label>${l("稅率","Tax rate")}<select id="q-rate"><option>10%</option><option>8%</option>
       <option value="mixed">${l("混合","Mixed")}</option><option value="manual">${l("手動","Manual")}</option></select></label>
       ${number(l("消費稅 ¥","Tax ¥"),"q-tax","","required")}</div>
       <div id="q-mixed" hidden>${number(l("當中 8% 含稅額 ¥","8% portion incl. tax ¥"),"q-eight")}</div>
       <small>${l("估算稅額，以收據為準。","Check tax against your receipt.")}</small>
-      ${field(l("購買日","Purchased"),"q-date",todayIso(),'type="date" required')}
-      <button class="jc-main">${l("儲存至","Save to")} · ${e(active()||l("未分類","Unassigned"))}</button>
-      ${btn("full",l("完整資料 / 掃描 QR","Full details / scan QR"))}</section>
+      </div>
+      <button class="jc-main">${l("儲存","Save")}${active()?" · "+e(active()):""}</button>
+      </section>
+      <details id="q-tools"><summary>${l("更多工具","More tools")}</summary>
+      ${btn("full",l("完整資料 / 掃描 QR","Full details / scan QR"))}
       <details class="jc-box" id="q-calc"><summary>${l("實付價計算機","True price calculator")}</summary>
       ${number(l("預計淨退款 ¥（扣除所有退稅費用）","Expected refund ¥ after all fees"),"q-net")}
       <div class="jc-grid"><label>${l("貨幣","Currency")}<select id="q-currency">${["HKD","TWD"].map(c=>option(c,c,c===cfg())).join("")}</select></label>
@@ -211,7 +241,7 @@
       <details class="jc-box"><summary>${l("讀取收據總額","Read receipt total")}</summary>
       ${typeof root.TextDetector==="function"?'<input id="q-photo" type="file" accept="image/*">':""}
       <small>${l("貼上合計嗰行，再核對金額。","Paste the total line and check the amount.")}</small>
-      <textarea id="q-text" aria-label="${l("收據總額","Receipt total")}" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></form>`;
+      <textarea id="q-text" aria-label="${l("收據總額","Receipt total")}" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></details></form>`;
     }
     function calculate(id) {
       const a=+val("q-amount"),r=val("q-rate"),eight=+val("q-eight");
@@ -221,6 +251,9 @@
       if(["q-rate","q-amount","q-eight"].includes(id) && r!=="manual") {
         $("q-tax").value=!valid(a)||!a ? "" : r==="mixed" ? (valid(eight)&&eight<=a && val("q-eight")?computeTax(eight,8)+computeTax(a-eight,10):"") : computeTax(a,parseInt(r,10));
       }
+      const rate=val("q-rate");
+      const rateText=rate==="manual"?l("手動","Manual"):rate==="mixed"?l("混合","Mixed"):rate;
+      text("q-tax-label", (val("q-tax")?rateText+" · "+(rate==="manual"?"":"≈")+yen(+val("q-tax")):l("稅率 ","Tax ")+rateText));
       const net=+val("q-net"),fx=+val("q-fx"),fee=+val("q-fee"),reward=+val("q-reward"),local=+val("q-local");
       if(!valid(a)||!val("q-tax")||!valid(+val("q-tax"))||+val("q-tax")>a||!val("q-net")||!valid(net)||net>+val("q-tax")||fx<=0||a<=0||Math.max(fee,reward)>100||Math.min(fee,reward)<0) {
         text("q-cost",l("輸入售價、有效淨退款及匯率","Enter price, valid net refund and rate"));return;
@@ -394,6 +427,7 @@
       $("airport-guide").innerHTML=departure(visibleRows);
       text("jc-scope",tripTitle());
       drawMenu();
+      $("first-actions").innerHTML=firstVisit()?welcome("start-trip"):"";
       offlineNote();
     }
     function offlineNote() {
@@ -414,6 +448,12 @@
       finally { bitmap?.close(); }
     }
     function bind() {
+      document.addEventListener("invalid",ev=>{
+        if(ev.target.closest("#q-options-tax")) {
+          $("q-options-tax").hidden=false;
+          $("q-toggle").setAttribute("aria-expanded","true");
+        }
+      },true);
       document.addEventListener("submit",ev=>{
         const f=ev.target;
         if(!f.closest(".jc")) return;
@@ -427,6 +467,7 @@
           const v=ev.target.value;
           switchTrip(v?(profiles(checks()).find(p=>p.name===v.slice(1))||{name:v.slice(1)}):null);
         }
+        if(ev.target.id==="q-date") text("q-day-label",dateCaption(ev.target.value));
         if(ev.target.id==="q-photo") photo(ev.target.files[0]);
       });
       document.addEventListener("input",ev=>{
@@ -453,9 +494,10 @@
           if(dest==="trip") {
             setTab("home");
             $("jc-plan").hidden=false;
-            $("jc-trip").scrollIntoView({block:"start"});
+            $("jc-plan").scrollIntoView({block:"start"});
           } else if(dest==="price"||dest==="receipt") {
             setTab("quick");
+            $("q-tools").open=true;
             const section=dest==="price"?$("q-calc"):$("q-text").closest("details");
             section.open=true;
             section.scrollIntoView({block:"start"});
@@ -468,12 +510,21 @@
         const action=ev.target.closest("[data-do]")?.dataset.do;
         if(!action) return;
         const [a,k]=action.split(":"),p=visibleRows[+k];
-        if(a==="home" && state.tab==="home") {
+        if(a==="home" && state.tab==="home" && !firstVisit()) {
           $("jc-trip").focus();
           $("jc-trip").scrollIntoView({block:"start"});
           return;
         }
-        if(a==="plan") $("jc-plan").hidden=!$("jc-plan").hidden;
+        if(a==="plan"||a==="start-trip"||(a==="home"&&firstVisit())) {
+          setTab("home");
+          $("jc-plan").hidden=a==="plan"&&!$("jc-plan").hidden;
+          if(!$("jc-plan").hidden) $("jc-plan").scrollIntoView({block:"start"});
+        }
+        if(a==="tax") {
+          const options=$("q-options-tax");
+          options.hidden=!options.hidden;
+          $("q-toggle").setAttribute("aria-expanded",String(!options.hidden));
+        }
         if(a==="edit") edit(p);
         if(a==="customs") confirmCustoms(+k);
         if(a==="review") {
@@ -487,6 +538,7 @@
         if(a==="full") add(true);
         if(a==="calculator") {
           setTab("quick");
+          $("q-tools").open=true;
           $("q-calc").open=true;
           $("q-amount").focus();
         }
