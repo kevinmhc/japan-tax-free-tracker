@@ -109,11 +109,15 @@ function centerDelta(box, inner) {
       });
       await page.reload();
       await page.click("#tab-purchases");
-      await page.locator(".purchase-card").filter({hasText: "Match Shop"}).locator('[data-action="edit"]').click();
+      const matchCard = page.locator(".purchase-card").filter({hasText: "Match Shop"});
+      await matchCard.locator(".purchase-more").click();
+      await matchCard.locator('[data-action="edit"]').click();
       await page.fill("#field-amount", "10000");
       assert.equal(await page.inputValue("#field-tax"), "909");
       await page.click("#btn-cancel");
-      await page.locator(".purchase-card").filter({hasText: "Custom Shop"}).locator('[data-action="edit"]').click();
+      const customCard = page.locator(".purchase-card").filter({hasText: "Custom Shop"});
+      await customCard.locator(".purchase-more").click();
+      await customCard.locator('[data-action="edit"]').click();
       await page.fill("#field-amount", "10000");
       assert.equal(await page.inputValue("#field-tax"), "150");
       assert.equal(await page.locator("#btn-tax-auto").isVisible(), true);

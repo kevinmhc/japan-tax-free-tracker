@@ -105,7 +105,7 @@
       "#staging-uat .staging-toggle{flex:none}",
       ".jc-top{top:calc(8px + var(--safe-top) + var(--staging-banner-h, 0px))}",
       ".settings-btn{top:calc(max(8px, var(--safe-top) + 8px) + var(--staging-banner-h, 0px))}",
-      ".page{padding-top:calc(max(52px, var(--safe-top) + 52px) + var(--staging-banner-h, 0px))}"
+      ".page{padding-top:calc(64px + var(--safe-top) + var(--staging-banner-h, 0px))}"
     ].join("");
     global.document.head.appendChild(style);
     root = global.document.createElement("aside");

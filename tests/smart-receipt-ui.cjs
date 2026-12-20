@@ -150,6 +150,7 @@ const labelled = [
     console.log("PASS confirmed date auto-matches trip and save stores mixed rates plus local photo");
 
     await page.click("#tab-purchases");
+    await page.click(".purchase-card .purchase-more");
     await page.click('.purchase-card [data-action="edit"]');
     assert.equal(await page.inputValue("#field-shop"), "さくら店");
     await page.fill("#field-shop", "さくら本店");
@@ -201,7 +202,7 @@ const labelled = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-5"));
+      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-6"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));

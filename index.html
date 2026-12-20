@@ -61,9 +61,9 @@
       right: max(12px, calc(var(--safe-right) + 12px));
     }
     .page {
-      padding-top: max(52px, calc(var(--safe-top) + 52px));
+      padding-top: calc(64px + var(--safe-top) + var(--staging-banner-h, 0px));
       padding-right: max(16px, calc(var(--safe-right) + 16px));
-      padding-bottom: calc(108px + var(--safe-bottom));
+      padding-bottom: calc(128px + var(--safe-bottom));
       padding-left: max(16px, calc(var(--safe-left) + 16px));
     }
     [hidden] { display: none !important; }

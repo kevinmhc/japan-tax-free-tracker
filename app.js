@@ -877,6 +877,22 @@
     return formatYenRange(est.netMin, est.netMax) + " " + t("est.estimate");
   }
 
+  function refundUnknown(est) {
+    return !est || !est.known || est.netMin == null || est.feeKnowledge === "unknown";
+  }
+
+  function formatCardRefund(est) {
+    if (refundUnknown(est)) return t("est.pending");
+    return formatYenRange(est.netMin, est.netMax) + " " + t("est.estimate");
+  }
+
+  function receiptPhoto(id) {
+    var checks = state && state.store && state.store.checks;
+    var meta = checks && checks["jtf:receipt:" + id];
+    var photo = meta && typeof meta.photo === "string" ? meta.photo : "";
+    return /^data:image\/(jpeg|jpg|png|webp|gif);/i.test(photo) ? photo : "";
+  }
+
   function estimateNotes(est) {
     var parts = [];
     if (!est || est.feeKnowledge === "unknown" || !est.known || est.netMin == null) {
@@ -1457,8 +1473,7 @@
     el.purchaseList.innerHTML = groups.map(function (g) {
       var nets = g.purchases.map(function (p) { return estimateFor(p); });
       var known = nets.filter(function (e) { return e.known && e.netMin != null && e.feeKnowledge !== "unknown"; });
-      var netLabel = t("est.estimate");
-      var groupNotes = [];
+      var netLabel = t("est.pending");
       if (known.length) {
         var min = 0, max = 0, i;
         for (i = 0; i < known.length; i++) {
@@ -1466,38 +1481,25 @@
           max += known[i].netMax;
         }
         netLabel = formatYenRange(min, max) + " " + t("est.estimate");
-        if (known.length !== nets.length) {
-          groupNotes.push(t("est.excludedTx", { n: String(nets.length - known.length) }));
-        }
-        if (known.some(function (e) { return e.feeKnowledge === "partial" || e.partial || e.approx; })) {
-          groupNotes.push(t("est.beforeFees"));
-          groupNotes.push(t("est.omittedFee"));
-        }
-      } else {
-        groupNotes.push(t("est.unknown"));
-        groupNotes.push(t("est.notZero"));
       }
       var title = g.title || t("group.noTrip");
       return (
         '<section class="purchase-group">' +
         '<header class="group-head">' +
         '<div class="group-head-main"><h3>' + escapeHtml(title) + "</h3>" +
-        '<p class="group-meta">' + escapeHtml(t("group.meta", { count: String(g.count), tax: formatYen(g.tax) })) +
-        " · " + escapeHtml(t("group.net", { net: netLabel })) + "</p></div>" +
-        (groupNotes.length
-          ? '<details class="est-details group-info"><summary>' + escapeHtml(t("est.details")) + "</summary><p>" +
-            escapeHtml(groupNotes.join(" · ")) + "</p></details>"
-          : "") +
+        '<p class="group-meta">' + escapeHtml(String(g.count)) +
+        " · " + escapeHtml(netLabel) +
+        "</p></div>" +
         "</header>" +
-        '<div class="group-cards">' + g.purchases.map(purchaseCardHtml).join("") +
+        '<div class="group-cards">' + g.purchases.map(function (p) { return purchaseCardHtml(p, state.store.groupBy || "date"); }).join("") +
         "</div></section>"
       );
     }).join("");
   }
 
-  function purchaseCardHtml(p) {
+  function purchaseCardHtml(p, groupBy) {
     var est = estimateFor(p);
-    var net = formatEstimate(est);
+    var net = formatCardRefund(est);
     var meta = operatorsApi().metaByPurchaseName ? operatorsApi().metaByPurchaseName(p.operator) : null;
     var cashLine = "";
     if (meta) {
@@ -1508,28 +1510,54 @@
         cashLine = t("purchase.cashUnconfirmed");
       }
     }
+    var pretax = p.amount != null && p.tax != null ? p.amount - p.tax : null;
+    var warnings = [];
+    if (pretax !== null && pretax < MIN_PRETAX) warnings.push(t("purchase.minSpend"));
+    if (p.status !== "customs_done" && p.status !== "refund_received") {
+      warnings.push(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) }));
+    }
+    if (needsRegistration(p)) {
+      warnings.push(p.operatorDeadline
+        ? t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })
+        : t("purchase.needRegister"));
+    }
+    var photo = receiptPhoto(p.id);
+    var menuId = "purchase-menu-" + p.id;
+    var details = [];
+    details.push('<p class="purchase-line">' + escapeHtml(formatDisplayDate(p.date)) + (p.trip ? " · " + escapeHtml(p.trip) : "") + "</p>");
+    details.push('<p class="purchase-line">' + escapeHtml(methodLabel(p.refundMethod)) + "</p>");
+    if (cashLine) details.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>");
+    details.push(estimateDetailsHtml(est));
+    details.push('<p class="purchase-line purchase-line-quiet">' + escapeHtml(p.receivedYen == null ? t("purchase.actualNone") : t("purchase.actual", { amount: formatYen(p.receivedYen) })) + "</p>");
+    if (p.scannedUrl) details.push('<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>");
+    if (p.notes) details.push('<p class="purchase-line purchase-notes">' + escapeHtml(p.notes) + "</p>");
+    if (photo) {
+      details.push('<img class="purchase-photo" alt="' + escapeHtml(t("purchase.photo")) + '" src="' + escapeHtml(photo) + '">');
+    }
     return (
       '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '">' +
       '<div class="purchase-card-top">' +
-      "<div><h3>" + escapeHtml(p.shop) + "</h3>" +
-      '<p class="purchase-meta">' + escapeHtml(formatDisplayDate(p.date)) +
-      (p.trip ? " · " + escapeHtml(p.trip) : "") + "</p></div>" +
+      '<div class="purchase-card-main"><h3>' + escapeHtml(p.shop) + "</h3>" +
       '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div></div>" +
-      '<p class="purchase-line">' + escapeHtml(operatorDisplay(p)) + " · " +
-      escapeHtml(statusLabel(p.status)) + " · " + escapeHtml(methodLabel(p.refundMethod)) + "</p>" +
-      (cashLine ? '<p class="purchase-line purchase-line-quiet">' + escapeHtml(cashLine) + "</p>" : "") +
-      '<p class="purchase-line">' + escapeHtml(t("purchase.grossTax", { tax: formatYen(p.tax) })) +
-      (p.status === "customs_done" || p.status === "refund_received" ? "" : " · " + escapeHtml(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) }))) +
-      (needsRegistration(p) && p.operatorDeadline ? " · " + escapeHtml(t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })) : "") + "</p>" +
-      '<div class="estimate-line"><span class="est-label">' + escapeHtml(t("est.label")) + '</span> <span class="est-badge">' + escapeHtml(net) + "</span>" +
-      estimateDetailsHtml(est) + "</div>" +
-      '<p class="purchase-line purchase-line-quiet">' + escapeHtml(p.receivedYen == null ? t("purchase.actualNone") : t("purchase.actual", { amount: formatYen(p.receivedYen) })) + "</p>" +
-      (p.scannedUrl ? '<p class="purchase-line purchase-line-quiet purchase-qr">' + escapeHtml(p.scannedUrl) + "</p>" : "") +
-      (p.notes ? '<p class="purchase-line">' + escapeHtml(p.notes) + "</p>" : "") +
-      '<div class="purchase-actions">' +
-      '<button type="button" class="btn-text" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
-      '<button type="button" class="btn-text" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
-      "</div></article>"
+      '<div class="purchase-menu-wrap">' +
+      '<button type="button" class="purchase-more" aria-haspopup="menu" aria-expanded="false" aria-controls="' + escapeHtml(menuId) + '" aria-label="' + escapeHtml(t("purchase.more")) + '">⋯</button>' +
+      '<div class="purchase-menu" id="' + escapeHtml(menuId) + '" role="menu" hidden>' +
+      '<button type="button" role="menuitem" data-action="edit">' + escapeHtml(t("purchase.edit")) + "</button>" +
+      '<button type="button" role="menuitem" data-action="delete">' + escapeHtml(t("purchase.delete")) + "</button>" +
+      "</div></div></div>" +
+      '<div class="purchase-card-meta">' +
+      '<span class="purchase-operator">' + escapeHtml(operatorDisplay(p)) + "</span>" +
+      '<span class="status-pill purchase-status">' + escapeHtml(statusLabel(p.status)) + "</span>" +
+      (groupBy !== "date" ? '<span class="purchase-date">' + escapeHtml(formatDisplayDate(p.date)) + "</span>" : "") +
+      "</div>" +
+      '<div class="purchase-figures">' +
+      '<span class="purchase-tax">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) + "</span>" +
+      '<span class="est-badge">' + escapeHtml(net) + "</span>" +
+      "</div>" +
+      (warnings.length ? '<p class="purchase-warn">' + escapeHtml(warnings.join(" · ")) + "</p>" : "") +
+      '<details class="purchase-details"><summary>' + escapeHtml(t("purchase.details")) + "</summary>" +
+      details.join("") +
+      "</details></article>"
     );
   }
 
@@ -2208,18 +2236,90 @@
     render();
   }
 
+  function closePurchaseMenus(except) {
+    var menus = document.querySelectorAll(".purchase-menu");
+    var i, menu, btn;
+    for (i = 0; i < menus.length; i++) {
+      menu = menus[i];
+      if (except && menu === except) continue;
+      menu.hidden = true;
+      btn = menu.parentNode && menu.parentNode.querySelector(".purchase-more");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function openPurchaseMenu(btn) {
+    var wrap = btn.closest(".purchase-menu-wrap");
+    var menu = wrap && wrap.querySelector(".purchase-menu");
+    if (!menu) return;
+    var open = menu.hidden;
+    closePurchaseMenus(open ? menu : null);
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      var first = menu.querySelector("[role='menuitem']");
+      if (first) first.focus();
+    }
+  }
+
   function onListClick(ev) {
+    var more = ev.target.closest(".purchase-more");
+    if (more) {
+      ev.preventDefault();
+      openPurchaseMenu(more);
+      return;
+    }
     var btn = ev.target.closest("button[data-action]");
-    if (!btn) return;
+    if (!btn) {
+      if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
+      return;
+    }
     var card = ev.target.closest(".purchase-card");
     if (!card) return;
     var id = card.getAttribute("data-id");
+    closePurchaseMenus();
     if (btn.getAttribute("data-action") === "edit") openSheet(findPurchase(id));
     if (btn.getAttribute("data-action") === "delete") deletePurchase(id);
   }
 
+  function onListKeydown(ev) {
+    var menu = ev.target.closest(".purchase-menu");
+    var more = ev.target.closest(".purchase-more");
+    if (more && (ev.key === "ArrowDown" || ev.key === "Enter" || ev.key === " ")) {
+      ev.preventDefault();
+      openPurchaseMenu(more);
+      return;
+    }
+    if (!menu || menu.hidden) return;
+    var items = menu.querySelectorAll("[role='menuitem']");
+    var index = Array.prototype.indexOf.call(items, ev.target);
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      items[(index + 1) % items.length].focus();
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      items[(index - 1 + items.length) % items.length].focus();
+    } else if (ev.key === "Home") {
+      ev.preventDefault();
+      items[0].focus();
+    } else if (ev.key === "End") {
+      ev.preventDefault();
+      items[items.length - 1].focus();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePurchaseMenus();
+      var toggle = menu.parentNode.querySelector(".purchase-more");
+      if (toggle) toggle.focus();
+    }
+  }
+
   function onKeydown(ev) {
     if (ev.key === "Escape") {
+      if (document.querySelector(".purchase-menu:not([hidden])")) {
+        closePurchaseMenus();
+        ev.preventDefault();
+        return;
+      }
       if (el.scanRoot && !el.scanRoot.hidden) {
         closeScan();
         ev.preventDefault();
@@ -2598,6 +2698,10 @@
       applyEditorTaxAuto();
     });
     el.purchaseList.addEventListener("click", onListClick);
+    el.purchaseList.addEventListener("keydown", onListKeydown);
+    document.addEventListener("click", function (ev) {
+      if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
+    });
     el.btnExport.addEventListener("click", exportJson);
     el.btnImport.addEventListener("click", openImportPicker);
     el.importFile.addEventListener("change", onImportFile);

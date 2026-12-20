@@ -1033,7 +1033,8 @@ assert(indexHtml.includes("viewport-fit=cover"), "viewport includes viewport-fit
 assert(indexHtml.includes('apple-mobile-web-app-status-bar-style" content="black-translucent"'), "status bar stays black-translucent now that padding clears the island");
 const stylesCss = readFileSync(join(SITE_ROOT, "styles.css"), "utf8");
 assert(stylesCss.includes("--safe-top") && stylesCss.includes("env(safe-area-inset-top"), "styles define --safe-top from env(safe-area-inset-top)");
-assert(stylesCss.includes("max(52px, calc(var(--safe-top) + 52px))"), "page top padding includes safe-area plus spacing");
+assert(stylesCss.includes("calc(64px + var(--safe-top) + var(--staging-banner-h, 0px))"), "page top padding includes safe-area plus spacing");
+assert(stylesCss.includes("calc(128px + var(--safe-bottom))"), "page bottom padding clears the tab bar plus safe area");
 assert(stylesCss.includes("max(8px, calc(var(--safe-top) + 8px))"), "gear top includes safe-area plus spacing");
 assert(stylesCss.includes("max(12px, calc(var(--safe-bottom) + 12px))"), "tab bar uses safe-area-inset-bottom plus spacing");
 assert(stylesCss.includes("max(16px, calc(var(--safe-left) + 16px))") && stylesCss.includes("max(16px, calc(var(--safe-right) + 16px))"), "page and chrome pad left/right safe areas for landscape");
@@ -1446,6 +1447,7 @@ try {
   assert(shotSize > 10000, "screenshot has reasonable size: " + shotSize);
 
   // Edit first card: change status
+  await cards.nth(1).locator(".purchase-more").click();
   await cards.nth(1).locator("button[data-action='edit']").click();
   await page.waitForSelector("#sheet-root:not([hidden])");
   const notesBefore = await page.inputValue("#field-notes");
@@ -1453,9 +1455,11 @@ try {
   await page.fill("#field-notes", (notesBefore ? notesBefore + " " : "") + "Edited in test");
   await page.click("#btn-save");
   await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  await cards.nth(1).locator(".purchase-details > summary").click();
   const allCardsText = await page.locator("#purchase-list").innerText();
   assert(allCardsText.includes("Edited in test"), "edit persisted in list");
   // Re-open to confirm edit did not wipe an existing deadline blindly
+  await cards.nth(1).locator(".purchase-more").click();
   await cards.nth(1).locator("button[data-action='edit']").click();
   await page.waitForSelector("#sheet-root:not([hidden])");
   const deadlineAfterOpen = await page.inputValue("#field-operator-deadline");
@@ -1490,6 +1494,7 @@ try {
   // Delete one
   page.once("dialog", (d) => d.accept());
   const countBefore = await cards.count();
+  await page.locator(".purchase-card .purchase-more").first().click();
   await page.locator(".purchase-card button[data-action='delete']").first().click();
   await page.waitForFunction((n) => document.querySelectorAll(".purchase-card").length === n - 1, countBefore);
   eq(await page.locator(".purchase-card").count(), 1, "one card remains after delete");
@@ -1600,8 +1605,8 @@ try {
   const enNotes = await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-details").evaluate((n) => n.textContent || "");
   assert(/partly unconfirmed|approx|about|~/i.test(enNotes), "English estimate details keep unconfirmed or approx notes: " + enNotes.replace(/\s+/g, " "));
   const donkiBadge = (await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-badge").innerText()).trim();
-  eq(donkiBadge, "Estimate", "English unknown-fee badge is just Estimate");
-  assert(!/fee unknown|partly unconfirmed/i.test(donkiBadge), "English unknown-fee badge has no long qualifier");
+  eq(donkiBadge, "Pending", "English unknown-fee badge is Pending, never ¥0");
+  assert(!/¥0|^0$|fee unknown|partly unconfirmed/i.test(donkiBadge), "English unknown-fee badge has no zero or long qualifier");
   const donkiNotes = await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-details").evaluate((n) => n.textContent || "");
   assert(/unknown/i.test(donkiNotes), "English unknown-fee details mention the unknown fee: " + donkiNotes.replace(/\s+/g, " "));
 
@@ -1787,6 +1792,8 @@ try {
   const v6PageUrl = origin + "/tests/fixtures/v6/index.html";
   const round = await newMobilePage("light");
   async function editNotes(page, notes) {
+    const more = page.locator(".purchase-card .purchase-more").first();
+    if (await more.count()) await more.click();
     await page.locator(".purchase-card button[data-action='edit']").first().click();
     await page.waitForSelector("#sheet-root:not([hidden])");
     await page.fill("#field-notes", notes);
@@ -1825,6 +1832,7 @@ try {
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6"), "v6 application shows the synthetic record");
   await editNotes(round.page, "from v6 again");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
+  await round.page.locator(".purchase-details > summary").click();
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 again"), "v7 reads the record saved by the v6 application");
   await editNotes(round.page, "from v7");
   const sideKeys = await round.page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
@@ -1866,6 +1874,7 @@ try {
   assert(v6Ignored.includes("from v7") && !v6Ignored.includes("Quarantine Shop"), "v6 ignores last-good and the deletion marker");
   await editNotes(round.page, "from v6 return");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
+  await round.page.locator(".purchase-details > summary").click();
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
   await round.context.close();
 
