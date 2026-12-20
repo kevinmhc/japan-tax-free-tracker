@@ -35,7 +35,7 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-trip-folders")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-folder-picker")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
   await ctx.setOffline(true);
   await p.reload();

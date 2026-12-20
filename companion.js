@@ -253,17 +253,29 @@
       const choice=val("q-trip");
       return choice.startsWith(":")?choice.slice(1):suggestedTrip(val("q-date"));
     }
+    // Labels are trimmed on save, so this option cannot collide with a saved name.
+    const NEW_TRIP=" ";
+    const newTripSelected=()=>el.trip.value===NEW_TRIP;
     let manualTrip=false;
     function fillEditorTrip(purchase,override) {
+      const folders=tripNames().filter(Boolean);
+      el.trip.innerHTML=option("",unassigned(),false)+folders.map(name=>option(name,name,false)).join("")+
+        option(NEW_TRIP,l("＋ 新行程名稱","＋ New trip name"),false);
+      text("new-trip-label",l("新行程名稱","New trip name"));
+      $("new-trip-name").value="";
       manualTrip=!!purchase||override!==undefined;
       el.trip.value=purchase?purchase.trip||"":override||"";
       updateEditorTrip();
     }
+    function editorTrip() {
+      return newTripSelected()?val("new-trip-name"):el.trip.value;
+    }
     function updateEditorTrip() {
       const match=suggestedTrip(el.date.value);
       if(!manualTrip) el.trip.value=match||"";
+      $("new-trip-field").hidden=!newTripSelected();
       $("trip-warning").hidden=manualTrip||match!==null;
-      text("trip-warning",l("日期重疊，請揀行程或留空儲存至未分類。","Trips overlap. Choose a trip or leave blank for Unassigned."));
+      text("trip-warning",l("日期重疊，請揀行程或保留「未分類」。","Trips overlap. Choose a trip or keep Unassigned."));
     }
     function quick() {
       const t=profileFor(suggestedTrip(todayIso()))||{},shops=[...new Set([...state.store.purchases.map(p=>p.shop),"UNIQLO","GU","Don Quijote","Takashimaya","MUJI"])];
@@ -493,7 +505,6 @@
         [l("首頁","Home"),l("新增","Add"),l("退款","Refunds")][i];});
       $("view-home").innerHTML=home(list);
       $("view-trips").innerHTML=trips();
-      $("trip-names").innerHTML=tripNames().filter(Boolean).map(n=>option(n,n,false)).join("");
       $("view-quick").innerHTML=quick();
       lastFolder=suggestedTrip(todayIso());
       $("view-inbox").innerHTML=inbox(visibleRows);
@@ -552,10 +563,11 @@
       });
       document.addEventListener("change",ev=>{
         if(["q-date","q-trip"].includes(ev.target.id)) updateQuickTrip(ev.target.id);
+        if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
         if(ev.target.id==="q-photo") photo(ev.target.files[0]);
       });
       document.addEventListener("input",ev=>{
-        if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
+        if(ev.target.id==="new-trip-name") updateEstimateBox();
         if(["q-fx","q-fee","q-reward","q-currency"].includes(ev.target.id)) lastFolder=quickTrip();
         if(ev.target.closest("#jc-quick")) calculate(ev.target.id);
         const form=ev.target.form;
@@ -643,6 +655,6 @@
         if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
+    return {isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit};
   };
 })(typeof window==="undefined"?globalThis:window);

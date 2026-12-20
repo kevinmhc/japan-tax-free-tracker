@@ -272,9 +272,12 @@
           </label>
           <label class="field">
             <span class="field-label"><span data-i18n="form.trip">行程</span> <span class="optional" data-i18n="form.optional">選填</span></span>
-            <input type="text" id="field-trip" list="trip-names" name="trip" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh" placeholder="2026年12月、東京…">
-            <datalist id="trip-names"></datalist>
+            <select id="field-trip" name="trip" aria-describedby="trip-warning"></select>
             <small id="trip-warning" hidden></small>
+          </label>
+          <label class="field" id="new-trip-field" hidden>
+            <span class="field-label" id="new-trip-label"></span>
+            <input type="text" id="new-trip-name" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh">
           </label>
           <label class="field">
             <span class="field-label" data-i18n="form.amount">含稅金額</span>

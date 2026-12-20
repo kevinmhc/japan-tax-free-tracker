@@ -1601,7 +1601,7 @@
       el.estimateBox.innerHTML = "<p>" + escapeHtml(t("form.estimateNeedTax")) + "</p>";
       return;
     }
-    var folder = companion.profileFor(el.trip.value.trim());
+    var folder = companion.profileFor(companion.editorTrip());
     if (folder) draft.airportOverride = folder.airport || "";
     var est = estimateFor(draft);
     var net = formatEstimate(est);
@@ -1712,7 +1712,7 @@
       operatorDeadline: el.operatorDeadline.value,
       status: el.status.value,
       notes: el.notes.value,
-      trip: el.trip.value,
+      trip: companion.editorTrip(),
       scannedUrl: el.scannedUrl.value,
       refundMethod: el.refundMethod.value,
       feePercent: el.feePercent.value
@@ -1721,14 +1721,25 @@
 
   function saveForm(ev) {
     if (ev) ev.preventDefault();
+    if (companion.newTripSelected() && !companion.editorTrip()) {
+      $("new-trip-name").focus();
+      showFormError(isEn() ? "Enter a trip name." : "請填寫行程名稱。");
+      return;
+    }
     var p = readForm();
     if (!p) {
       showFormError(t("form.errorRequired"));
       return;
     }
     if (p.operator === "Other" && (!p.operatorOther || p.operatorOther === "…")) {
-      showFormError(t("form.errorOther"));
-      return;
+      // Moving a Quick Add draft must not require a provider or complete the draft.
+      var original = findPurchase(state.editingId);
+      if (!original || original.operatorOther !== "…" || !companion.isDraft(original.id) ||
+          p.status !== original.status) {
+        showFormError(t("form.errorOther"));
+        return;
+      }
+      p.operatorOther = original.operatorOther;
     }
     var next = cloneStore(state.store);
     var list = next.purchases.slice();
@@ -1738,10 +1749,8 @@
     }
     if (!companion.beforeEdit(next, list[idx], p)) return;
     if (idx >= 0) list[idx] = p;
-    else {
-      list.push(p);
-      companion.revealPurchase(next, p.trip);
-    }
+    else list.push(p);
+    companion.revealPurchase(next, p.trip);
     next.purchases = list;
     if (!commitStore(next)) return;
     closeSheet();

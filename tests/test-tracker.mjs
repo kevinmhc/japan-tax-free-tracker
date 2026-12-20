@@ -1311,7 +1311,8 @@ try {
   assert(await page.locator("#btn-scan").isVisible(), "scan button is on the add form");
   await page.fill("#field-shop", "Uniqlo Shibuya");
   await page.fill("#field-date", "2026-11-01");
-  await page.fill("#field-trip", "Tokyo Dec 2026");
+  await page.selectOption("#field-trip", { label: "＋ 新行程名稱" });
+  await page.fill("#new-trip-name", "Tokyo Dec 2026");
   await page.fill("#field-amount", "11000");
   await page.click("#btn-tax-10");
   const taxVal = await page.inputValue("#field-tax");
