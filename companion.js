@@ -578,9 +578,9 @@
         <div class="sheet q-receipt-sheet" role="dialog" aria-modal="true" aria-labelledby="q-receipt-title">
           <div class="sheet-grab" aria-hidden="true"></div>
           <div class="sheet-bar">
-            <button type="button" class="btn-text" data-do="receipt-close">${l("關閉","Close")}</button>
+            <button type="button" class="btn-text" id="q-receipt-close" data-do="receipt-close">${l("關閉","Close")}</button>
             <h2 id="q-receipt-title">${l("讀取收據","Read receipt")}</h2>
-            <button type="button" class="btn-text btn-text-strong" data-do="receipt-close">${l("完成","Done")}</button>
+            <button type="button" class="btn-text btn-text-strong" id="q-receipt-done" data-do="receipt-close">${l("完成","Done")}</button>
           </div>
           <div class="q-receipt-body" id="q-receipt">
             <small id="q-photo-disclose">${l("相片只留喺呢部裝置，可能會儲存喺本機並寫入 JSON 備份。可以隨時移除，唔保留相片都可以貼上文字讀取。","The photo stays on this device. It may be stored locally and included in JSON backups. You can remove it anytime and still paste text to read the receipt.")}</small>

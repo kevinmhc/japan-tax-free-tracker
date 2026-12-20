@@ -179,6 +179,16 @@ function centerDelta(box, inner) {
             const delta = centerDelta(label.box, label.text);
             assert.ok(delta.dx <= 2, width + " " + lang + " photo label dx " + delta.dx);
             assert.ok(delta.dy <= 2, width + " " + lang + " photo label dy " + delta.dy);
+            if ((width === 320 || width === 390) && (lang === "zh" || lang === "en")) {
+              const close = await page.locator("#q-receipt-close").boundingBox();
+              const title = await page.locator("#q-receipt-title").boundingBox();
+              const done = await page.locator("#q-receipt-done").boundingBox();
+              assert.ok(close && title && done);
+              const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+              assert.equal(overlap(close, title), false, width + " " + lang + " close overlaps title");
+              assert.equal(overlap(title, done), false, width + " " + lang + " title overlaps done");
+              assert.equal(overlap(close, done), false, width + " " + lang + " close overlaps done");
+            }
           });
         }
       }

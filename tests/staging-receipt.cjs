@@ -179,7 +179,7 @@ function serve(dir, pagesRedirect) {
     await openReceipt();
     await page.setInputFiles("#q-photo", {name: "receipt.png", mimeType: "image/png", buffer: PNG});
     await page.waitForSelector("#q-preview:not([hidden])");
-    await page.click('[data-do="receipt-close"].btn-text-strong');
+    await page.click("#q-receipt-done");
     await page.fill("#q-shop", "Photo Shop");
     await page.fill("#q-amount", "11000");
     await page.fill("#q-date", "2026-12-02");
@@ -209,7 +209,7 @@ function serve(dir, pagesRedirect) {
     await page.waitForSelector("#q-preview:not([hidden])");
     await page.waitForSelector("#q-photo-note:not([hidden])");
     assert.match(await page.innerText("#q-photo-note"), /too large|太大/);
-    await page.click('[data-do="receipt-close"].btn-text-strong');
+    await page.click("#q-receipt-done");
     await page.fill("#q-shop", "Preview Only");
     await page.fill("#q-amount", "2200");
     await page.fill("#q-date", "2026-12-03");
@@ -226,7 +226,7 @@ function serve(dir, pagesRedirect) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-3"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-4"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
