@@ -1316,7 +1316,7 @@ try {
   assert(await page.locator("#btn-scan").isVisible(), "scan button is on the add form");
   await page.fill("#field-shop", "Uniqlo Shibuya");
   await page.fill("#field-date", "2026-11-01");
-  await page.selectOption("#field-trip", { label: "＋ 新行程名稱" });
+  await page.selectOption("#field-trip", { label: "＋ 新增行程" });
   await page.fill("#new-trip-name", "Tokyo Dec 2026");
   await page.fill("#field-amount", "11000");
   await page.click("#btn-tax-10");
@@ -1455,7 +1455,7 @@ try {
   await page.fill("#field-notes", (notesBefore ? notesBefore + " " : "") + "Edited in test");
   await page.click("#btn-save");
   await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
-  await cards.nth(1).locator(".purchase-details > summary").click();
+  await cards.nth(1).locator("h3").click();
   const allCardsText = await page.locator("#purchase-list").innerText();
   assert(allCardsText.includes("Edited in test"), "edit persisted in list");
   // Re-open to confirm edit did not wipe an existing deadline blindly
@@ -1832,7 +1832,7 @@ try {
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6"), "v6 application shows the synthetic record");
   await editNotes(round.page, "from v6 again");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
-  await round.page.locator(".purchase-details > summary").click();
+  await round.page.locator(".purchase-card h3").click();
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 again"), "v7 reads the record saved by the v6 application");
   await editNotes(round.page, "from v7");
   const sideKeys = await round.page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
@@ -1874,7 +1874,7 @@ try {
   assert(v6Ignored.includes("from v7") && !v6Ignored.includes("Quarantine Shop"), "v6 ignores last-good and the deletion marker");
   await editNotes(round.page, "from v6 return");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
-  await round.page.locator(".purchase-details > summary").click();
+  await round.page.locator(".purchase-card h3").click();
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
   await round.context.close();
 

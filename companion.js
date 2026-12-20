@@ -286,15 +286,69 @@
       const label=match===null?l("日期重疊，請揀行程","Overlapping trips · choose one"):
         l("自動 · ","Auto · ")+(match||unassigned());
       return option(match===null?"":"auto",label,!choice||choice==="auto")+
-        ["",...tripNames().filter(Boolean)].map(n=>option(":"+n,n||unassigned(),choice===":"+n)).join("");
+        ["",...tripNames().filter(Boolean)].map(n=>option(":"+n,n||unassigned(),choice===":"+n)).join("")+
+        option(NEW_TRIP_QUICK,newTripLabel(),choice===NEW_TRIP_QUICK);
     }
     function quickTrip() {
       const choice=val("q-trip");
+      if(choice===NEW_TRIP_QUICK) return val("q-new-trip-name");
       return choice.startsWith(":")?choice.slice(1):suggestedTrip(val("q-date"));
     }
     // Labels are trimmed on save, so this option cannot collide with a saved name.
     const NEW_TRIP=" ";
+    const NEW_TRIP_QUICK="new";
+    const newTripLabel=()=>l("＋ 新增行程","+ New trip");
     const newTripSelected=()=>el.trip.value===NEW_TRIP;
+    const tripFieldIds=scope=>scope==="quick"
+      ? {name:"q-new-trip-name",start:"q-new-trip-start",end:"q-new-trip-end",error:"q-new-trip-error",wrap:"q-new-trip"}
+      : {name:"new-trip-name",start:"new-trip-start",end:"new-trip-end",error:"new-trip-error",wrap:"new-trip-field"};
+    function readNewTrip(scope) {
+      const ids=tripFieldIds(scope);
+      return {name:$(ids.name)?val(ids.name):"", start:$(ids.start)?$(ids.start).value:"", end:$(ids.end)?$(ids.end).value:""};
+    }
+    function tripDateMessage(start,end) {
+      return start && end && end<start ? l("結束日期唔可以早過開始日期。","End date cannot be earlier than start date.") : "";
+    }
+    function showTripError(scope,message) {
+      const ids=tripFieldIds(scope), box=$(ids.error);
+      if(!box) return;
+      box.hidden=!message;
+      box.textContent=message||"";
+    }
+    function validateNewTrip(scope) {
+      const draft=readNewTrip(scope);
+      if(!draft.name) {
+        const message=l("請填寫行程名稱。","Enter a trip name.");
+        showTripError(scope,message);
+        $(tripFieldIds(scope).name)?.focus();
+        return {ok:false,message};
+      }
+      const dateErr=tripDateMessage(draft.start,draft.end);
+      if(dateErr) {
+        showTripError(scope,dateErr);
+        $(tripFieldIds(scope).end)?.focus();
+        return {ok:false,message:dateErr};
+      }
+      if(profiles(checks()).some(t=>t.name===draft.name)) {
+        const message=l("已有同名行程，請先揀現有行程。","A trip with this name already exists. Choose it instead.");
+        showTripError(scope,message);
+        $(tripFieldIds(scope).name)?.focus();
+        return {ok:false,message};
+      }
+      showTripError(scope,"");
+      return {ok:true,draft};
+    }
+    function applyNewTrip(next,draft) {
+      if(!draft || !draft.name) return;
+      upsert(next,{name:draft.name,start:draft.start||"",departure:draft.end||""});
+    }
+    function syncQuickNewTrip() {
+      const wrap=$("q-new-trip");
+      if(!wrap) return;
+      const open=$("q-trip") && val("q-trip")===NEW_TRIP_QUICK;
+      wrap.hidden=!open;
+      if(!open) showTripError("quick","");
+    }
     let manualTrip=false, unassignedDate="";
     const dirtyFields=new Set();
     let applyingReceipt=false, lastParsed=null, receiptPhoto="", receiptPreview="", photoPreviewOnly=false, quickManualTrip=false, pendingSplit=null, quickDraft=null, skipQuickCapture=false, taxManual=false;
@@ -382,6 +436,7 @@
         shop:val("q-shop"), amount:val("q-amount"), tax:$("q-tax")?val("q-tax"):"",
         rate:$("q-rate")?val("q-rate"):"10%", eight:$("q-eight")?val("q-eight"):"", taxManual,
         date:val("q-date"), trip:$("q-trip")?val("q-trip"):"", operator:$("q-operator")?val("q-operator"):"",
+        newTripName:$("q-new-trip-name")?val("q-new-trip-name"):"", newTripStart:$("q-new-trip-start")?$("q-new-trip-start").value:"", newTripEnd:$("q-new-trip-end")?$("q-new-trip-end").value:"",
         other:$("q-other")?val("q-other"):"", text:$("q-text")?$("q-text").value:"",
         toolsOpen:!!$("q-tools")?.open, receiptOpen:!!$("q-receipt-root") && !$("q-receipt-root").hidden,
         taxOpen:$("q-options-tax") && !$("q-options-tax").hidden,
@@ -402,6 +457,10 @@
         $("q-trip").innerHTML=tripOptions(quickDraft.date, quickDraft.trip);
         $("q-trip").value=quickDraft.trip;
       }
+      if($("q-new-trip-name")) $("q-new-trip-name").value=quickDraft.newTripName||"";
+      if($("q-new-trip-start")) $("q-new-trip-start").value=quickDraft.newTripStart||"";
+      if($("q-new-trip-end")) $("q-new-trip-end").value=quickDraft.newTripEnd||"";
+      syncQuickNewTrip();
       if($("q-operator")) $("q-operator").value=quickDraft.operator;
       if($("q-other")) {
         $("q-other").value=quickDraft.other;
@@ -491,9 +550,14 @@
     function fillEditorTrip(purchase,override) {
       const folders=tripNames().filter(Boolean);
       el.trip.innerHTML=option("",unassigned(),false)+folders.map(name=>option(name,name,false)).join("")+
-        option(NEW_TRIP,l("＋ 新行程名稱","＋ New trip name"),false);
-      text("new-trip-label",l("新行程名稱","New trip name"));
+        option(NEW_TRIP,newTripLabel(),false);
+      text("new-trip-label",l("行程名稱","Trip name"));
+      if($("new-trip-start-label")) text("new-trip-start-label",l("開始日期","Start date"));
+      if($("new-trip-end-label")) text("new-trip-end-label",l("結束日期","End date"));
       $("new-trip-name").value="";
+      if($("new-trip-start")) $("new-trip-start").value="";
+      if($("new-trip-end")) $("new-trip-end").value="";
+      showTripError("editor","");
       const meta=purchase?receipt(checks(),purchase.id):{};
       unassignedDate=purchase && !purchase.trip ? meta.unassignedOn||"" : "";
       manualTrip=purchase ? !!purchase.trip && meta.autoTrip!==purchase.trip : override!==undefined;
@@ -507,6 +571,7 @@
       const match=state.editingId ? dateMatch(el.date.value,datedTrips(checks())) : suggestedTrip(el.date.value);
       if(!manualTrip) el.trip.value=unassignedDate===el.date.value?"":match||"";
       $("new-trip-field").hidden=!newTripSelected();
+      if(!newTripSelected()) showTripError("editor","");
       $("trip-warning").hidden=manualTrip||match!==null;
       text("trip-warning",l("日期重疊，請揀行程或保留「未分類」。","Trips overlap. Choose a trip or keep Unassigned."));
     }
@@ -549,7 +614,15 @@
         <svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 6 4 4 4-4"/></svg>
         <input id="q-date" type="date" required aria-label="${l("購買日","Purchase date")}" value="${todayIso()}">
       </label>
-      <select id="q-trip" aria-label="${l("儲存至行程","Save to trip")}" required ${tripNames().some(Boolean)?"":"hidden"}>${tripOptions(todayIso())}</select>
+      <select id="q-trip" aria-label="${l("儲存至行程","Save to trip")}" required>${tripOptions(todayIso())}</select>
+      <div id="q-new-trip" class="q-new-trip" hidden>
+        <label>${l("行程名稱","Trip name")}<input id="q-new-trip-name" maxlength="80" autocomplete="off"></label>
+        <div class="trip-dates">
+          <label>${l("開始日期","Start date")}<input id="q-new-trip-start" type="date"></label>
+          <label>${l("結束日期","End date")}<input id="q-new-trip-end" type="date"></label>
+        </div>
+        <p id="q-new-trip-error" class="trip-error" hidden></p>
+      </div>
       <label class="q-company"><span>${l("退稅公司","Refund provider")}</span>
         <select id="q-operator">
           <option value="">${l("稍後補填","Add later")}</option>
@@ -660,6 +733,11 @@
         " (FX "+fx+", "+l("費用 ","fee ")+fee+"%, "+l("回贈 ","reward ")+reward+"%)";
     }
     function add(full,withPrice=false,scanned=false) {
+      const creatingTrip=$("q-trip") && val("q-trip")===NEW_TRIP_QUICK;
+      if(creatingTrip) {
+        const tripCheck=validateNewTrip("quick");
+        if(!tripCheck.ok) return;
+      }
       const trip=quickTrip();
       if(!scanned && trip===null) return $("q-trip").reportValidity();
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
@@ -675,6 +753,13 @@
           el.operator.dispatchEvent(new Event("change"));
           el.notes.value=priceNote(); el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
           el.date.value=val("q-date"); fillEditorTrip(null,val("q-trip").startsWith(":")?trip:undefined); el.date.dispatchEvent(new Event("change"));
+          if(creatingTrip) {
+            el.trip.value=NEW_TRIP;
+            updateEditorTrip();
+            $("new-trip-name").value=val("q-new-trip-name");
+            if($("new-trip-start")) $("new-trip-start").value=$("q-new-trip-start").value;
+            if($("new-trip-end")) $("new-trip-end").value=$("q-new-trip-end").value;
+          }
           if(val("q-rate")==="mixed" && $("field-eight")) $("field-eight").value=val("q-eight");
           if(typeof syncEditorTax==="function") syncEditorTax();
           updateEstimateBox();updateMinWarn();
@@ -698,11 +783,12 @@
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
       const next=cloneStore(state.store);
+      if(creatingTrip) applyNewTrip(next,readNewTrip("quick"));
       revealPurchase(next,p.trip);
       next.purchases.push(p);
       next.checks[key(p.id)]=operator?{}:{draft:true};
       if(receiptPhoto) next.checks[key(p.id)].photo=receiptPhoto;
-      markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":")||quickManualTrip);
+      markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":")||creatingTrip||quickManualTrip);
       if(save(next)) {
         clearReceiptDraft();
         skipQuickCapture=true;
@@ -907,8 +993,13 @@
       });
       document.addEventListener("change",ev=>{
         if(ev.target.id==="q-operator") $("q-other").hidden=ev.target.value!=="Other";
-        if(ev.target.id==="q-trip") quickManualTrip=String(ev.target.value).startsWith(":");
+        if(ev.target.id==="q-trip") {
+          quickManualTrip=String(ev.target.value).startsWith(":")||ev.target.value===NEW_TRIP_QUICK;
+          syncQuickNewTrip();
+        }
         if(["q-date","q-trip"].includes(ev.target.id)) updateQuickTrip(ev.target.id);
+        if(["new-trip-start","new-trip-end"].includes(ev.target.id)) showTripError("editor",tripDateMessage($("new-trip-start")?.value,$("new-trip-end")?.value));
+        if(["q-new-trip-start","q-new-trip-end"].includes(ev.target.id)) showTripError("quick",tripDateMessage($("q-new-trip-start")?.value,$("q-new-trip-end")?.value));
         if(ev.target.id==="q-date") markDirty("q-date");
         if(["q-rate","q-amount","q-eight","q-tax"].includes(ev.target.id)) calculate(ev.target.id);
         if(ev.target.id==="field-trip") { manualTrip=true; updateEditorTrip(); updateEstimateBox(); }
@@ -1025,6 +1116,6 @@
         if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit,keepReceiptExtras};
+    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit,keepReceiptExtras,validateNewTrip,readNewTrip,applyNewTrip};
   };
 })(typeof window==="undefined"?globalThis:window);

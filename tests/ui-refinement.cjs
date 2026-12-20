@@ -168,7 +168,7 @@ async function firstContentTop(page) {
       assert.ok(dates.length <= 1, "collapsed pending card repeats dates: " + pendingText);
       assert.equal((pendingText.match(/估計淨退稅/g) || []).length, 0);
       assert.equal(await pending.locator(".purchase-notes").isVisible(), false);
-      await pending.locator(".purchase-details > summary").click();
+      await pending.locator("h3").click();
       assert.equal(await pending.locator(".purchase-notes").isVisible(), true);
       assert.match(await pending.locator(".purchase-details").innerText(), /unknown refund note/);
       const more = pending.locator(".purchase-more");

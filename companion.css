@@ -191,6 +191,14 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
 #jc-plan input[type=date] { appearance:none; -webkit-appearance:none; box-sizing:border-box; width:100%; min-width:0 }
 #jc-plan input::-webkit-date-and-time-value { text-align:left }
 #q-trip { border:0; font-size:14px; color:var(--accent); min-height:40px; margin-top:0!important }
+.q-new-trip { margin-top:8px }
+.q-new-trip .trip-dates { margin-top:8px }
+.q-new-trip input[type=date] {
+  appearance:none; -webkit-appearance:none; box-sizing:border-box;
+  width:100%; min-width:0; height:48px; min-height:48px;
+}
+.q-new-trip input[type=date]::-webkit-date-and-time-value { text-align:left }
+.trip-dates { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px }
 #trip-warning { color:var(--warning) }
 
 .quick-head { display:flex; align-items:center; justify-content:space-between; gap:8px }

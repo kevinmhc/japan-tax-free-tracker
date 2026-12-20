@@ -27,7 +27,7 @@ const server=createServer((req,res)=>{
   await old.evaluate(async()=>{await navigator.serviceWorker.ready});
   rev=null;
   await old.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await old.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-6")));
+  await old.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-7")));
   await old.close();
   const p=await ctx.newPage();
   p.setDefaultTimeout(7000);
@@ -35,10 +35,10 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-6")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-7")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9-quick-company"))),false);
   assert.equal(await p.evaluate(async()=>{
-    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt-staging-6")));
+    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt-staging-7")));
     return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
   }),true);
   await ctx.setOffline(true);

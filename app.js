@@ -1523,6 +1523,7 @@
     }
     var photo = receiptPhoto(p.id);
     var menuId = "purchase-menu-" + p.id;
+    var detailsId = "purchase-details-" + p.id;
     var details = [];
     details.push('<p class="purchase-line">' + escapeHtml(formatDisplayDate(p.date)) + (p.trip ? " · " + escapeHtml(p.trip) : "") + "</p>");
     details.push('<p class="purchase-line">' + escapeHtml(methodLabel(p.refundMethod)) + "</p>");
@@ -1535,7 +1536,7 @@
       details.push('<img class="purchase-photo" alt="' + escapeHtml(t("purchase.photo")) + '" src="' + escapeHtml(photo) + '">');
     }
     return (
-      '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '">' +
+      '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '" tabindex="0" aria-expanded="false" aria-controls="' + escapeHtml(detailsId) + '">' +
       '<div class="purchase-card-top">' +
       '<div class="purchase-card-main"><h3>' + escapeHtml(p.shop) + "</h3>" +
       '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div></div>" +
@@ -1555,9 +1556,10 @@
       '<span class="est-badge">' + escapeHtml(net) + "</span>" +
       "</div>" +
       (warnings.length ? '<p class="purchase-warn">' + escapeHtml(warnings.join(" · ")) + "</p>" : "") +
-      '<details class="purchase-details"><summary>' + escapeHtml(t("purchase.details")) + "</summary>" +
+      '<div class="purchase-expand" aria-hidden="true"><svg class="purchase-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></div>' +
+      '<div class="purchase-details" id="' + escapeHtml(detailsId) + '" hidden>' +
       details.join("") +
-      "</details></article>"
+      "</div></article>"
     );
   }
 
@@ -1835,10 +1837,12 @@
 
   function saveForm(ev) {
     if (ev) ev.preventDefault();
-    if (companion.newTripSelected() && !companion.editorTrip()) {
-      $("new-trip-name").focus();
-      showFormError(isEn() ? "Enter a trip name." : "請填寫行程名稱。");
-      return;
+    if (companion.newTripSelected()) {
+      var tripCheck = companion.validateNewTrip("editor");
+      if (!tripCheck.ok) {
+        showFormError(tripCheck.message);
+        return;
+      }
     }
     var p = readForm();
     if (!p) {
@@ -1865,6 +1869,7 @@
     companion.keepReceiptExtras(p, list[idx] || null);
     if (idx >= 0) list[idx] = p;
     else list.push(p);
+    if (companion.newTripSelected()) companion.applyNewTrip(next, companion.readNewTrip("editor"));
     companion.revealPurchase(next, p.trip);
     next.purchases = list;
     if (!commitStore(next)) return;
@@ -2262,6 +2267,25 @@
     }
   }
 
+  function purchaseInteractive(target) {
+    return !!(target && target.closest && target.closest("a, button, input, select, textarea, summary, [role='menu'], .purchase-menu-wrap"));
+  }
+
+  function setPurchaseExpanded(card, open) {
+    var y = window.scrollY;
+    var details = card.querySelector(".purchase-details");
+    card.setAttribute("aria-expanded", open ? "true" : "false");
+    if (details) details.hidden = !open;
+    window.scrollTo(0, y);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(function () { window.scrollTo(0, y); });
+    }
+  }
+
+  function togglePurchaseCard(card) {
+    setPurchaseExpanded(card, card.getAttribute("aria-expanded") !== "true");
+  }
+
   function onListClick(ev) {
     var more = ev.target.closest(".purchase-more");
     if (more) {
@@ -2270,19 +2294,28 @@
       return;
     }
     var btn = ev.target.closest("button[data-action]");
-    if (!btn) {
-      if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
+    if (btn) {
+      var actionCard = ev.target.closest(".purchase-card");
+      if (!actionCard) return;
+      var id = actionCard.getAttribute("data-id");
+      closePurchaseMenus();
+      if (btn.getAttribute("data-action") === "edit") openSheet(findPurchase(id));
+      if (btn.getAttribute("data-action") === "delete") deletePurchase(id);
       return;
     }
+    if (!ev.target.closest(".purchase-menu-wrap")) closePurchaseMenus();
+    if (purchaseInteractive(ev.target)) return;
     var card = ev.target.closest(".purchase-card");
-    if (!card) return;
-    var id = card.getAttribute("data-id");
-    closePurchaseMenus();
-    if (btn.getAttribute("data-action") === "edit") openSheet(findPurchase(id));
-    if (btn.getAttribute("data-action") === "delete") deletePurchase(id);
+    if (card) togglePurchaseCard(card);
   }
 
   function onListKeydown(ev) {
+    var card = ev.target.closest(".purchase-card");
+    if (card && ev.target === card && (ev.key === "Enter" || ev.key === " ")) {
+      ev.preventDefault();
+      togglePurchaseCard(card);
+      return;
+    }
     var menu = ev.target.closest(".purchase-menu");
     var more = ev.target.closest(".purchase-more");
     if (more && (ev.key === "ArrowDown" || ev.key === "Enter" || ev.key === " ")) {

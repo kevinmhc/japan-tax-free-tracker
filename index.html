@@ -275,10 +275,23 @@
             <select id="field-trip" name="trip" aria-describedby="trip-warning"></select>
             <small id="trip-warning" hidden></small>
           </label>
-          <label class="field" id="new-trip-field" hidden>
-            <span class="field-label" id="new-trip-label"></span>
-            <input type="text" id="new-trip-name" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh">
-          </label>
+          <div class="field" id="new-trip-field" hidden>
+            <label class="field">
+              <span class="field-label" id="new-trip-label"></span>
+              <input type="text" id="new-trip-name" maxlength="80" autocomplete="off" data-i18n-placeholder="form.tripPh">
+            </label>
+            <div class="trip-dates">
+              <label class="field">
+                <span class="field-label" id="new-trip-start-label"></span>
+                <input type="date" id="new-trip-start">
+              </label>
+              <label class="field">
+                <span class="field-label" id="new-trip-end-label"></span>
+                <input type="date" id="new-trip-end">
+              </label>
+            </div>
+            <p class="field-warn" id="new-trip-error" hidden></p>
+          </div>
           <label class="field">
             <span class="field-label" data-i18n="form.amount">含稅金額</span>
             <span class="field-input-wrap">
