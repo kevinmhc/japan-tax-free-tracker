@@ -1071,7 +1071,7 @@
   var el = {};
   var companion = global.createCompanion({
     state, el, $, isEn, escapeHtml, cloneStore, commitStore, render, setTab, newId,
-    openSheet, todayIso, computeTax, customsDeadline, daysUntil, formatYen,
+    openSheet, openScan, todayIso, computeTax, customsDeadline, daysUntil, formatYen,
     formatYenRange, estimateFor, estimateNotes, operatorsApi, statusLabel, needsRegistration,
     normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator
   });
@@ -1639,7 +1639,7 @@
     el.scanStatus.classList.toggle("is-warn", tone === "warn");
   }
 
-  function openSheet(purchase) {
+  function openSheet(purchase, fromScan) {
     if (recoveryState.active) {
       openRecoveryModal();
       return;
@@ -1671,7 +1671,7 @@
     updateEstimateBox();
     if (!purchase) maybeAutofillDeadline();
     el.sheetRoot.hidden = false;
-    el.shop.focus();
+    if (!fromScan) el.shop.focus();
   }
 
   function closeSheet() {
@@ -2269,18 +2269,27 @@
 
   function closeScan() {
     stopCamera();
+    state.scan.beforeApply = null;
     if (el.scanRoot) el.scanRoot.hidden = true;
   }
 
-  function openScan() {
+  function openScan(beforeApply) {
     if (!el.scanRoot) return;
+    if (recoveryState.active) {
+      openRecoveryModal();
+      return;
+    }
+    state.scan.beforeApply = typeof beforeApply === "function" ? beforeApply : null;
     el.scanRoot.hidden = false;
     if (el.scanLiveStatus) el.scanLiveStatus.textContent = t("scan.ready");
   }
 
   function applyDecodedText(text) {
     var raw = String(text || "").trim();
-    if (!raw) return false;
+    if (!raw || el.scanRoot.hidden) return false;
+    // A cancelled quick scan never opens the editor or discards typed values.
+    if (state.scan.beforeApply) state.scan.beforeApply();
+    if (el.sheetRoot.hidden) { closeScan(); return false; }
     if (el.scannedUrl) el.scannedUrl.value = raw.slice(0, 500);
     var api = operatorsApi();
     var match = api.matchOperatorFromUrl ? api.matchOperatorFromUrl(raw) : { match: false };
@@ -2384,7 +2393,7 @@
       URL.revokeObjectURL(url);
       var finish = function (text) {
         if (text) applyDecodedText(text);
-        else showScanStatus(t("scan.noQr"), "warn");
+        else el.scanLiveStatus.textContent = t("scan.noQr");
       };
       if (global.BarcodeDetector) {
         try {
@@ -2400,7 +2409,7 @@
     };
     img.onerror = function () {
       URL.revokeObjectURL(url);
-      showScanStatus(t("scan.badImage"), "warn");
+      el.scanLiveStatus.textContent = t("scan.badImage");
     };
     img.src = url;
   }

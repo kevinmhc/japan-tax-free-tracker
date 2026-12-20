@@ -187,3 +187,25 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
 #jc-plan input::-webkit-date-and-time-value { text-align:left }
 #q-trip { border:0; font-size:14px; color:var(--accent); min-height:40px; margin-top:0!important }
 #trip-warning { color:var(--warning) }
+
+.quick-head { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.quick-head h1 { margin:0 }
+#q-scan {
+  display:flex; align-items:center; justify-content:center; gap:7px; width:auto;
+  color:var(--accent); background:var(--accent-soft); border:0; padding-inline:14px;
+  min-height:44px; font-size:15px; border-radius:14px; flex:none;
+}
+#jc-quick .q-options { margin-top:4px!important }
+#jc-quick .q-options > label { flex:none }
+#jc-quick #q-amount { margin-top:0!important }
+#jc-quick .q-day {
+  padding:11px 10px; gap:7px; min-height:52px; background:var(--accent-soft);
+  border:1px solid var(--accent); border-radius:13px; font-size:14px; cursor:pointer;
+}
+.q-day svg,.q-day span { flex:none }
+#q-day-label { margin-left:auto; font-size:16px; text-align:right; line-height:1.3; color:var(--label); text-wrap:balance }
+#jc-quick .q-day + #q-trip { margin-top:10px!important }
+@media(max-width:370px) {
+  #q-day-label { font-size:14px }
+  #jc-quick .q-day { gap:4px; padding-inline:7px }
+}

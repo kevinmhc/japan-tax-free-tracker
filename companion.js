@@ -30,7 +30,7 @@
   if (typeof module !== "undefined") module.exports = {truePrice,readTotal};
   root.createCompanion = function (api) {
     const {state,el,$,isEn,escapeHtml:e,cloneStore,commitStore,render,setTab,newId,
-      openSheet,todayIso,computeTax,customsDeadline,daysUntil,formatYen:yen,
+      openSheet,openScan,todayIso,computeTax,customsDeadline,daysUntil,formatYen:yen,
       formatYenRange:range,estimateFor,estimateNotes,operatorsApi,statusLabel,needsRegistration,
       normalizePurchase,updateEstimateBox,updateMinWarn,updateOperatorInfo,toggleOtherOperator} = api;
     const l = (z,en) => isEn()?en:z;
@@ -267,8 +267,8 @@
     }
     function dateCaption(iso) {
       if(!iso) return l("選日期","Pick date");
-      if(iso===todayIso()) return l("今日","Today");
-      return new Date(iso+"T12:00:00").toLocaleDateString(isEn()?"en-GB":"zh-HK",
+      const prefix=iso===todayIso()?l("今日 · ","Today · "):"";
+      return prefix+new Date(iso+"T12:00:00").toLocaleDateString(isEn()?"en-GB":"zh-HK",
         {year:"numeric",month:"short",day:"numeric"});
     }
     const unassigned=()=>l("未分類","Unassigned");
@@ -311,20 +311,22 @@
     }
     function quick() {
       const t=profileFor(suggestedTrip(todayIso()))||{},shops=[...new Set([...state.store.purchases.map(p=>p.shop),"UNIQLO","GU","Don Quijote","Takashimaya","MUJI"])];
-      return `<h1>${l("快速記錄","Quick add")}</h1>
+      return `<header class="quick-head"><h1>${l("快速記錄","Quick add")}</h1>
+        <button id="q-scan" type="button" data-do="scan" aria-haspopup="dialog">
+          <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+            <path d="M2 7V2h5m10 0h5v5m0 10v5h-5M7 22H2v-5M6 6h4v4H6zM14 6h4v4h-4zM6 14h4v4H6zM14 13v3h4v3m-4-1v1"/>
+          </svg>${l("掃描 QR","Scan QR")}
+        </button>
+      </header>
       <form id="jc-quick"><section class="jc-box">
       ${field(l("店舖","Shop"),"q-shop","","list=q-shops maxlength=120 required")}<datalist id="q-shops">${shops.map(n=>option(n,n,false)).join("")}</datalist>
-      ${number(l("含稅總額 ¥","Total incl. tax ¥"),"q-amount","","required")}
       <div class="q-options">
-        <label class="q-day">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
-          <span id="q-day-label">${dateCaption(todayIso())}</span>
-          <input id="q-date" type="date" required aria-label="${l("購買日","Purchase date")}" value="${todayIso()}">
-        </label>
+        <label for="q-amount">${l("含稅總額 ¥","Total incl. tax ¥")}</label>
         <button type="button" id="q-toggle" data-do="tax" aria-expanded="false" aria-controls="q-options-tax">
           <span id="q-tax-label">${l("稅率 10%","Tax 10%")}</span> ⌄
         </button>
       </div>
+      <input id="q-amount" type="number" inputmode="numeric" min="1" step="1" required>
       <div id="q-options-tax" hidden>
       <div class="jc-grid"><label>${l("稅率","Tax rate")}<select id="q-rate"><option>10%</option><option>8%</option>
       <option value="mixed">${l("混合","Mixed")}</option><option value="manual">${l("手動","Manual")}</option></select></label>
@@ -332,11 +334,18 @@
       <div id="q-mixed" hidden>${number(l("當中 8% 含稅額 ¥","8% portion incl. tax ¥"),"q-eight")}</div>
       <small>${l("估算稅額，以收據為準。","Check tax against your receipt.")}</small>
       </div>
+      <label class="q-day">
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+        <span>${l("購買日","Purchase date")}</span>
+        <strong id="q-day-label">${dateCaption(todayIso())}</strong>
+        <svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 6 4 4 4-4"/></svg>
+        <input id="q-date" type="date" required aria-label="${l("購買日","Purchase date")}" value="${todayIso()}">
+      </label>
       <select id="q-trip" aria-label="${l("儲存至行程","Save to trip")}" required ${tripNames().some(Boolean)?"":"hidden"}>${tripOptions(todayIso())}</select>
       <button class="jc-main">${l("儲存","Save")}</button>
       </section>
       <details id="q-tools"><summary>${l("更多工具","More tools")}</summary>
-      ${btn("full",l("完整資料 / 掃描 QR","Full details / scan QR"))}
+      ${btn("full",l("完整資料","Full details"))}
       <details class="jc-box" id="q-calc"><summary>${l("實付價計算機","True price calculator")}</summary>
       ${number(l("預計淨退款 ¥（扣除所有退稅費用）","Expected refund ¥ after all fees"),"q-net")}
       <div class="jc-grid"><label>${l("貨幣","Currency")}<select id="q-currency">${["HKD","TWD"].map(c=>option(c,c,c===t.currency)).join("")}</select></label>
@@ -383,14 +392,14 @@
       return note+" · "+l("預計實付 ","Estimated cost ")+val("q-currency")+" "+total.toFixed(2)+
         " (FX "+fx+", "+l("費用 ","fee ")+fee+"%, "+l("回贈 ","reward ")+reward+"%)";
     }
-    function add(full,withPrice=false) {
+    function add(full,withPrice=false,scanned=false) {
       const trip=quickTrip();
-      if(trip===null) return $("q-trip").reportValidity();
+      if(!scanned && trip===null) return $("q-trip").reportValidity();
       const amount=+val("q-amount"),tax=+val("q-tax"),shop=val("q-shop");
-      if(val("q-rate")==="mixed" && (!val("q-eight") || !valid(+val("q-eight")) || +val("q-eight")>amount))
+      if(!scanned && val("q-rate")==="mixed" && (!val("q-eight") || !valid(+val("q-eight")) || +val("q-eight")>amount))
         return alert(l("請核對 8% 含稅額","Check the 8% portion"));
       if(full) {
-        openSheet(null);
+        openSheet(null,scanned);
         if(!el.sheetRoot.hidden) {
           el.notes.value=priceNote(); el.shop.value=shop; el.amount.value=val("q-amount"); el.tax.value=val("q-tax");
           el.date.value=val("q-date"); fillEditorTrip(null,val("q-trip").startsWith(":")?trip:undefined); el.date.dispatchEvent(new Event("change")); updateEstimateBox();updateMinWarn();
@@ -663,6 +672,7 @@
           }
           else { setTab("inbox"); $("refund-"+k).scrollIntoView({block:"center"}); }
         }
+        if(a==="scan") openScan(()=>add(true,false,true));
         if(a==="full") add(true);
         if(a==="calculator") {
           setTab("quick");

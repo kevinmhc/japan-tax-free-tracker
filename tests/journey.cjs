@@ -35,7 +35,7 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-auto-file")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-date-qr")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
   await ctx.setOffline(true);
   await p.reload();
@@ -50,6 +50,8 @@ const server=createServer((req,res)=>{
   await p.click('#view-home .welcome [data-do="quick"]');
   assert.equal(await p.isVisible("#q-options-tax"),false);
   assert.equal(await p.isVisible("#q-calc"),false);
+  assert.match(await p.innerText("#q-day-label"),/\d{4}/);
+  await p.fill("#q-shop","Test shop");
   await p.fill("#q-date","2026-11-30");
   assert.match(await p.innerText("#q-day-label"),/2026/);
   await p.fill("#q-amount","2180");
@@ -58,6 +60,18 @@ const server=createServer((req,res)=>{
   await p.fill("#q-eight","1080");
   await p.click("#q-toggle");
   assert.match(await p.innerText("#q-tax-label"),/180/);
+  await p.click("#q-scan");
+  await p.click("#btn-scan-close");
+  assert.equal(await p.isVisible("#sheet-root"),false);
+  assert.equal(await p.inputValue("#q-shop"),"Test shop");
+  await p.click("#q-scan");
+  await p.setInputFiles("#scan-file","tests/fixtures/jtr-qr.png");
+  await p.waitForSelector("#scan-root",{state:"hidden"});
+  for(const [field,value] of Object.entries({shop:"Test shop",date:"2026-11-30",amount:"2180",tax:"180",operator:"J-TaxRefund"})){
+    assert.equal(await p.inputValue("#field-"+field),value);
+  }
+  await p.click("#btn-cancel");
+  console.log("PASS offline quick scan, cancel, QR photo and draft transfer");
   await p.click("#tab-home");
   await p.click('[data-do="plan"]');
   await p.fill("#jc-name","Osaka");
