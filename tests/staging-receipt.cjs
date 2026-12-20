@@ -45,9 +45,13 @@ function noisyBmp(width, height) {
   return Buffer.concat([header, pixels]);
 }
 
-function serve(dir) {
+function serve(dir, pagesRedirect) {
   const server = createServer((req, res) => {
     const rel = decodeURIComponent((req.url || "/").split("?")[0]);
+    if (pagesRedirect && (rel === "/index.html" || rel === "/index.html/")) {
+      res.writeHead(308, {Location: "/"}).end();
+      return;
+    }
     const name = rel === "/" ? "index.html" : rel.replace(/^\/+/, "");
     if (!/^[\w.-]+$/.test(name)) return res.writeHead(404).end();
     try {
@@ -219,7 +223,7 @@ function serve(dir) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-2"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
@@ -240,6 +244,59 @@ function serve(dir) {
   } finally {
     await browser.close();
     server.close();
+  }
+
+  const pagesServer = await serve(dist, true);
+  const pagesOrigin = "http://127.0.0.1:" + pagesServer.address().port + "/";
+  const pagesBrowser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || "/usr/local/bin/google-chrome",
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  const pagesContext = await pagesBrowser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  const pagesPage = await pagesContext.newPage();
+  pagesPage.setDefaultTimeout(10000);
+  const pagesErrors = [];
+  pagesPage.on("pageerror", err => pagesErrors.push(err.message));
+  pagesPage.on("dialog", async dialog => { await dialog.accept(); });
+  try {
+    const redirected = await pagesPage.goto(pagesOrigin + "index.html");
+    assert.equal(redirected.url(), pagesOrigin);
+    await pagesPage.goto(pagesOrigin);
+    await pagesPage.evaluate(() => {
+      localStorage.setItem("japan-tax-free-purchases-v1", JSON.stringify({
+        version: 2,
+        purchases: [{
+          id: "seed-308", shop: "Pages Shop", date: "2026-12-04", amount: 3300, tax: 300,
+          operator: "Other", operatorOther: "…", registered: false, operatorDeadline: "",
+          status: "not_registered", notes: "", trip: "", scannedUrl: "", refundMethod: "card", feePercent: ""
+        }],
+        checks: {}, departureDate: "", airport: "", groupBy: "date"
+      }));
+    });
+    await pagesPage.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await pagesPage.reload();
+    await pagesPage.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await pagesPage.reload();
+    await pagesPage.waitForSelector("#tab-quick");
+    assert.equal(await pagesPage.evaluate(() => JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")).purchases[0].shop), "Pages Shop");
+    console.log("PASS Cloudflare-style 308 /index.html redirect still reloads online under the service worker");
+
+    await pagesContext.setOffline(true);
+    await pagesPage.reload();
+    await pagesPage.waitForSelector("#tab-quick");
+    assert.equal(await pagesPage.evaluate(() => JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")).purchases[0].shop), "Pages Shop");
+    await pagesPage.click("#tab-quick");
+    if (!(await pagesPage.locator("#q-tools").evaluate(el => el.open))) await pagesPage.click("#q-tools > summary");
+    if (!(await pagesPage.locator("#q-receipt").evaluate(el => el.open))) await pagesPage.click("#q-receipt > summary");
+    await pagesPage.fill("#q-text", labelled);
+    await pagesPage.click('[data-do="read"]');
+    assert.equal(await pagesPage.inputValue("#q-shop"), "さくら店");
+    assert.equal(await pagesPage.inputValue("#q-amount"), "2180");
+    assert.deepEqual(pagesErrors, []);
+    console.log("PASS offline reload after 308 redirect preserves purchases and parses a receipt");
+  } finally {
+    await pagesBrowser.close();
+    pagesServer.close();
   }
 })().catch(err => {
   console.error(err);

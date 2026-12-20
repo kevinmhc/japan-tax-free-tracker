@@ -63,8 +63,8 @@ const publishedHtml = readFileSync(resolve(out, "index.html"), "utf8");
 const publishedSw = readFileSync(resolve(out, "sw.js"), "utf8");
 const referenced = [
   ...publishedHtml.matchAll(/(?:href|src)="([^"]+)"/g),
-  ...publishedSw.matchAll(/"([^"]+\?v=\d+|index\.html|manifest\.webmanifest|[^"]+\.(?:png|ico))"/g)
-].map(match => match[1].split("?")[0]).filter(name => name && !name.startsWith("http") && name !== "staging-uat.js");
+  ...publishedSw.matchAll(/"([^"]+\?v=\d+|\.\/|index\.html|manifest\.webmanifest|[^"]+\.(?:png|ico))"/g)
+].map(match => match[1] === "./" ? "index.html" : match[1].split("?")[0]).filter(name => name && !name.startsWith("http") && name !== "staging-uat.js");
 for (const name of new Set(referenced)) {
   try {
     readFileSync(resolve(out, name));
