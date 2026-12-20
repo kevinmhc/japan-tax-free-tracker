@@ -194,7 +194,7 @@
       <option value="mixed">${l("混合","Mixed")}</option><option value="manual">${l("手動","Manual")}</option></select></label>
       ${number(l("消費稅 ¥","Tax ¥"),"q-tax","","required")}</div>
       <div id="q-mixed" hidden>${number(l("當中 8% 含稅額 ¥","8% portion incl. tax ¥"),"q-eight")}</div>
-      <small>${l("稅額只供估算，以收據為準。可稍後補資料。","Verify tax against the receipt. Complete details later.")}</small>
+      <small>${l("估算稅額，以收據為準。","Check tax against your receipt.")}</small>
       ${field(l("購買日","Purchased"),"q-date",todayIso(),'type="date" required')}
       <button class="jc-main">${l("儲存至","Save to")} · ${e(active()||l("未分類","Unassigned"))}</button>
       ${btn("full",l("完整資料 / 掃描 QR","Full details / scan QR"))}</section>
@@ -210,7 +210,7 @@
       <small>${l("按原簽賬額計費及回贈，空白當 0%。未計退款匯差或回贈扣回。計價假設唔會當成實收。","Fees and rewards use gross spend, blank = 0%. Excludes refund FX differences and reward reversals. Estimates are never receipts.")}</small></details>
       <details class="jc-box"><summary>${l("讀取收據總額","Read receipt total")}</summary>
       ${typeof root.TextDetector==="function"?'<input id="q-photo" type="file" accept="image/*">':""}
-      <small>${l("可用手機相簿複製合計嗰行，貼喺下面。只會喺本機處理，請核對數字。","Paste the total line from your phone’s photo text selection. Local processing only. Verify the result.")}</small>
+      <small>${l("貼上合計嗰行，再核對金額。","Paste the total line and check the amount.")}</small>
       <textarea id="q-text" aria-label="${l("收據總額","Receipt total")}" placeholder="合計 ¥11,000"></textarea>${btn("read",l("帶入總額","Use total"))}</details></form>`;
     }
     function calculate(id) {
@@ -348,10 +348,12 @@
           new Date((minutes+1440)*60000).toISOString().slice(11,16)+" JST";
       }
       return panel(tripTitle()+" · "+list.filter(done).length+"/"+list.length+l(" 已確認"," confirmed"),
-        `${all()&&tripNames().length>1?btn("home",l("正顯示所有行程，請先揀離境行程","All trips shown · select your trip first")):""}<b>${e(timing)}</b><p>${l("日本最後離境機場，寄艙前帶齊護照及貨品。轉國際線要預先同航空公司確認行李安排。","At the final airport in Japan, have your passport and all goods before bag drop. Check baggage arrangements for connections.")}</p>
+        `${all()&&tripNames().length>1?btn("home",l("正顯示所有行程，請先揀離境行程","All trips shown · select your trip first")):""}<b>${e(timing)}</b><p>${l("喺日本最後離境機場，寄艙前帶齊護照同貨品。","Bring your passport and goods before bag drop at your final airport in Japan.")}</p>
+        <p>${l("貨品不齊可能全單不退。已用商品請先向海關申報。","Missing goods risk the whole refund. Report used goods directly to customs.")}</p>
+        <details><summary>${l("轉機及海關指引","Connections and customs")}</summary>
+        <p>${l("轉國際線請先同航空公司確認行李安排。","Check baggage arrangements with your airline for connections.")}</p>
         ${ports.includes(port)?"<p>"+l("合資格旅客可於國際離境大堂安檢前，連接指定 Wi-Fi 使用 Visit Japan Web。日本國籍旅客請用終端機。","Eligible travellers can use Visit Japan Web on dedicated Wi-Fi before security in international departures. Japanese nationals must use a terminal.")+"</p>":""}
-        <p>${l("同一單缺一件都可能全單不退。如已消耗商品，請先向海關人員申報，唔好用終端機。","One missing item can invalidate the whole receipt. If goods were consumed, report directly to customs before using any terminal.")}</p>
-        ${link(guide,l("日本觀光廳 · 2026-12-20","Japan Tourism Agency · 2026-12-20"))}
+        ${link(guide,l("日本觀光廳 · 2026-12-20","Japan Tourism Agency · 2026-12-20"))}</details>
         ${counters(port)}
         ${list.map((p,i)=>done(p)?"":btn("customs:"+i,p.shop+" · "+p.date+" · "+yen(p.amount)+" · "+l("標記已核對","Mark confirmed"))).join("")}`);
     }
@@ -364,6 +366,23 @@
       save(next);
     }
     let visibleRows=[], offline=false;
+    function drawMenu() {
+      const title=l("功能選單","Menu");
+      text("menu-title",title);
+      text("guide-title",l("免稅規則及私隱","Tax-free rules and privacy"));
+      $("menu-open").setAttribute("aria-label",title);
+      $("menu-close").setAttribute("aria-label",l("關閉","Close"));
+      const pages=["home","quick","purchases","checklist","inbox","operators","settings"];
+      const shortcuts=[
+        ["trip",l("管理行程","Manage trips")],
+        ["price",l("實付價計算機","True price calculator")],
+        ["receipt",l("讀取收據","Read receipt")]
+      ];
+      const item=([name,label])=>`<button type="button" data-destination="${name}">${e(label)}</button>`;
+      $("menu-links").innerHTML='<div class="menu-tools">'+shortcuts.map(item).join("")+'</div>'+
+        pages.map(name=>item([name,name==="settings"?l("設定及備份","Settings & backup"):
+          $("tab-"+name).querySelector(".tab-label").textContent])).join("");
+    }
     function draw(list) {
       visibleRows=list;
       ["home","quick","inbox"].forEach((n,i)=>{$("tab-"+n).querySelector("span").textContent=
@@ -374,6 +393,7 @@
       $("view-inbox").innerHTML=inbox(visibleRows);
       $("airport-guide").innerHTML=departure(visibleRows);
       text("jc-scope",tripTitle());
+      drawMenu();
       offlineNote();
     }
     function offlineNote() {
@@ -418,6 +438,33 @@
         }
       });
       document.addEventListener("click",ev=>{
+        if(ev.target.closest("#menu-open")?.id==="menu-open") {
+          const menu=$("jc-menu");
+          for(const button of menu.querySelectorAll("[data-destination]")) {
+            if(button.dataset.destination===state.tab) button.setAttribute("aria-current","page");
+            else button.removeAttribute("aria-current");
+          }
+          menu.showModal();
+          return;
+        }
+        const dest=ev.target.closest("[data-destination]")?.dataset.destination;
+        if(dest) {
+          $("jc-menu").close();
+          if(dest==="trip") {
+            setTab("home");
+            $("jc-plan").hidden=false;
+            $("jc-trip").scrollIntoView({block:"start"});
+          } else if(dest==="price"||dest==="receipt") {
+            setTab("quick");
+            const section=dest==="price"?$("q-calc"):$("q-text").closest("details");
+            section.open=true;
+            section.scrollIntoView({block:"start"});
+          } else {
+            setTab(dest);
+            root.scrollTo(0,0);
+          }
+          return;
+        }
         const action=ev.target.closest("[data-do]")?.dataset.do;
         if(!action) return;
         const [a,k]=action.split(":"),p=visibleRows[+k];

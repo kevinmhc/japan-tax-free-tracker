@@ -79,7 +79,15 @@
     </svg>
   </button>
 
-  <div class="jc-top"><button type="button" id="jc-scope" data-do="home"></button>    <button type="button" class="btn-secondary" id="tab-operators" aria-controls="view-operators" aria-selected="false" >
+  <dialog id="jc-menu" aria-labelledby="menu-title">
+    <header><h2 id="menu-title"></h2><form method="dialog"><button id="menu-close" autofocus>×</button></form></header>
+    <nav id="menu-links"></nav>
+  </dialog>
+  <div class="jc-top">
+    <button type="button" id="menu-open" aria-haspopup="dialog" aria-controls="jc-menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+    </button>
+    <button type="button" id="jc-scope" data-do="home"></button>    <button type="button" class="btn-secondary" id="tab-operators" aria-controls="view-operators" aria-selected="false" >
       <span class="tab-icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/><rect x="4" y="14" width="16" height="5" rx="1.5" stroke="currentColor" stroke-width="1.75"/></svg>
       </span>
@@ -210,8 +218,10 @@
     </div>
 
     <footer class="footer">
+      <details><summary id="guide-title"></summary>
       <p data-i18n="app.privacy">資料只儲存在此裝置，請勿輸入護照、信用卡或銀行帳號。</p>
       <p class="footer-note" data-i18n="app.footerNote">海關核對：購買翌日計起 90 日內。每間店舖每日未稅滿 ¥5,000。2026 年 11 月 1 日起先付含稅價，海關確認出口後先至退稅。標「估計」嘅金額係按已公開手續費估算，唔係保證。</p>
+      </details>
     </footer>
   </div>
 

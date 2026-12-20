@@ -35,9 +35,16 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-companion-2")));
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-navigation")));
   assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
   await ctx.setOffline(true);
+  await p.reload();
+  for(const [dest,selector] of [["trip","#jc-name"],["price","#q-net"],["receipt","#q-text"],["settings","#btn-export"],["purchases","#view-purchases"]]){
+    await p.click("#menu-open");
+    await p.click(`[data-destination="${dest}"]`);
+    await p.waitForSelector(selector);
+    assert.equal(await p.isVisible("#jc-menu"),false);
+  }
   await p.reload();
   await p.click("#tab-home");
   await p.click('[data-do="plan"]');

@@ -1348,6 +1348,9 @@ try {
   const groupMeta = (await page.locator(".group-meta").first().innerText()).trim();
   assert(groupMeta.includes("估計") && !/部分未確認|費用未確認/.test(groupMeta), "group net summary is short: " + groupMeta);
   if (await page.locator("#compare-card .est-badge").count()) {
+    const comparison = page.locator("#compare-card > details > summary");
+    assert(!await page.locator("#compare-card .est-badge").first().isVisible(), "comparison starts collapsed");
+    await comparison.click();
     const compareBadges = await page.locator("#compare-card .est-badge").allInnerTexts();
     for (const b of compareBadges) {
       assert(!/部分未確認|費用未確認|估計（/.test(b), "compare badge is short: " + b.trim());

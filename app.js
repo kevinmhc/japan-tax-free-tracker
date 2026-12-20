@@ -1343,7 +1343,7 @@
   }
 
   function totalsNoteText(totals) {
-    var lines = [t("stat.actualNote")];
+    var lines = [];
     var est = totals && totals.estimate;
     if (!est || !est.knownCount) lines.push(t("stat.estimateUnknown"));
     else {
@@ -1363,7 +1363,7 @@
       statCard(t("stat.grossTax"), formatYen(totals.grossTax)) +
       statCard(t("stat.estimatedNet"), formatAggregateEstimate(totals.estimate)) +
       statCard(t("stat.confirmedActual"), formatConfirmedActual(totals));
-    if (el.totalsNote) el.totalsNote.textContent = totalsNoteText(totals);
+    if (el.totalsNote) el.totalsNote.textContent = list.length ? totalsNoteText(totals) : "";
 
     var api = operatorsApi();
     var airport = state.store.airport || "";
@@ -1379,8 +1379,8 @@
         el.compareCard.hidden = false;
         el.compareCard.setAttribute("data-comparison", complete ? "complete" : "incomplete");
         el.compareCard.innerHTML =
-          "<h3>" + escapeHtml(t("compare.title")) + "</h3>" +
-          (complete ? "" : '<p class="compare-note">' + escapeHtml(t("compare.incomplete")) + "</p>") +
+          "<details><summary>" + escapeHtml(t("compare.title")) +
+          (complete ? "" : '<span class="compare-note"> · ' + escapeHtml(t("compare.incomplete")) + "</span>") + "</summary>" +
           '<div class="compare-row" data-fee-knowledge="' + escapeHtml(cardSum.feeKnowledge || "unknown") + '"><span>' + escapeHtml(t("compare.card")) + '</span><strong class="est-badge">' +
           escapeHtml(summarizeSum(cardSum)) + "</strong></div>" +
           '<div class="compare-row" data-fee-knowledge="' + escapeHtml(cashSum.feeKnowledge || "unknown") + '"><span>' + escapeHtml(t("compare.cash")) + '</span><strong class="est-badge">' +
@@ -1391,13 +1391,14 @@
               (summarizeSumNotes(cashSum) ? "<p>" + escapeHtml(t("compare.cash")) + " · " + escapeHtml(summarizeSumNotes(cashSum)) + "</p>" : "") +
               "</details>"
             : "") +
-          '<p class="compare-note">' + escapeHtml(t("compare.note")) + "</p>";
+          '<p class="compare-note">' + escapeHtml(t("compare.note")) + "</p></details>";
       }
     }
 
     if (el.statusCounts) {
       el.statusCounts.innerHTML = STATUSES.map(function (s) {
         var n = totals.byStatus[s.value] || 0;
+        if (!n) return "";
         return '<span class="status-pill">' + escapeHtml(t("status." + s.value)) + " " + n + "</span>";
       }).join("");
     }
