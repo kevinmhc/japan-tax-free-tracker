@@ -18,14 +18,15 @@
     return (amount - refund + amount * (fee - reward) / 100) * rate;
   }
   function readTotal(text) {
-    for (const line of text.normalize("NFKC").split(/\r?\n/).reverse()) {
+    let total = null;
+    for (const line of text.normalize("NFKC").split(/\r?\n/)) {
       const match = line.trim().match(/^(?:総合計|合計|お買上げ?金額|total)\s*:?\s*¥?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*円?$/i);
-      if (match) {
-        const amount = Number(match[1].replace(/,/g,""));
-        return valid(amount) ? amount : null;
-      }
+      if (!match) continue;
+      const amount = Number(match[1].replace(/,/g,""));
+      if (!valid(amount) || (total !== null && total !== amount)) return null;
+      total = amount;
     }
-    return null;
+    return total;
   }
   if (typeof module !== "undefined") module.exports = {truePrice,readTotal};
   root.createCompanion = function (api) {
