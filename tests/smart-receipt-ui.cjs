@@ -201,7 +201,7 @@ const labelled = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-4"));
+      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-5"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));

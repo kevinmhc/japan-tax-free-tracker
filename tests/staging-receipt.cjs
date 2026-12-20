@@ -2,6 +2,8 @@
 const {chromium} = require("playwright-core");
 const assert = require("node:assert/strict");
 const {createServer} = require("node:http");
+const {createServer: createHttpsServer} = require("node:https");
+const {execFileSync} = require("node:child_process");
 const {readFileSync, existsSync, writeFileSync, mkdtempSync, rmSync} = require("node:fs");
 const {join, extname} = require("node:path");
 const {tmpdir} = require("node:os");
@@ -226,7 +228,7 @@ function serve(dir, pagesRedirect) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-4"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-5"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
@@ -300,6 +302,55 @@ function serve(dir, pagesRedirect) {
   } finally {
     await pagesBrowser.close();
     pagesServer.close();
+  }
+
+  const certDir = mkdtempSync(join(tmpdir(), "jtf-cert-"));
+  const keyPath = join(certDir, "key.pem");
+  const certPath = join(certDir, "cert.pem");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-keyout", keyPath, "-out", certPath, "-days", "1", "-nodes", "-subj", "/CN=japan-tax-free-tracker-staging.pages.dev"]);
+  const bannerServer = createHttpsServer({key: readFileSync(keyPath), cert: readFileSync(certPath)}, (req, res) => {
+    const rel = decodeURIComponent((req.url || "/").split("?")[0]);
+    const name = rel === "/" ? "index.html" : rel.replace(/^\/+/, "");
+    if (!/^[\w.-]+$/.test(name)) return res.writeHead(404).end();
+    try {
+      const body = readFileSync(join(dist, name));
+      res.writeHead(200, {"Content-Type": MIME[extname(name)] || "application/octet-stream", "Cache-Control": "no-store"}).end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => bannerServer.listen(0, "127.0.0.1", resolve));
+  const bannerPort = bannerServer.address().port;
+  const bannerBrowser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || "/usr/local/bin/google-chrome",
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--host-resolver-rules=MAP japan-tax-free-tracker-staging.pages.dev 127.0.0.1"]
+  });
+  try {
+    for (const width of [320, 390]) {
+      const context = await bannerBrowser.newContext({viewport: {width, height: 844}, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true});
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      await page.goto("https://japan-tax-free-tracker-staging.pages.dev:" + bannerPort + "/");
+      await page.waitForSelector("#staging-uat");
+      await page.click("#tab-quick");
+      await page.waitForSelector("#q-read");
+      const banner = await page.locator("#staging-uat").boundingBox();
+      const read = await page.locator("#q-read").boundingBox();
+      const scan = await page.locator("#q-scan").boundingBox();
+      assert.ok(banner && read && scan);
+      const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+      assert.equal(overlap(banner, read), false, width + " banner overlaps Read receipt");
+      assert.equal(overlap(banner, scan), false, width + " banner overlaps Scan QR");
+      await page.locator("#q-read").click();
+      await page.waitForSelector("#q-receipt-root:not([hidden])");
+      await page.waitForSelector("#q-text", {state: "visible"});
+      await context.close();
+    }
+    console.log("PASS staging banner stays clear of Read receipt and Scan QR at 320px and 390px");
+  } finally {
+    await bannerBrowser.close();
+    bannerServer.close();
+    rmSync(certDir, {recursive: true, force: true});
   }
 })().catch(err => {
   console.error(err);
