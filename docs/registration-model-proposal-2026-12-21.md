@@ -1,255 +1,306 @@
-# Japan Tax-Free Tracker — Provider-Specific Registration Model & Product Proposal
+# Japan Tax-Free Tracker — Provider-Specific Registration Model & Product Proposal (Rev 2)
 
-**Date:** 2026-12-21  
-**Target Repository:** `kevinmhc/japan-tax-free-tracker` (Development branch: `grok/smart-receipt-parser`)  
-**Companion Evidence Document:** `docs/operator-workflow-audit-2026-12-21.md`  
-**Status:** Proposal for Founder Review (No app code modified; no staging/production deployment)
-
----
-
-## 1. Executive Summary & Design Principles
-
-Phase 1's 18-point official audit proves that a single per-purchase `registered / not_registered` flag is **product-incorrect** across Japan's refund operators:
-- Prompting a verified **J-TaxRefund** user to "Register this purchase" on every UNIQLO / Don Quijote / Matsumoto Kiyoshi receipt causes false friction and may even push users to create duplicate accounts (which J-TaxRefund explicitly warns causes errors!).
-- Conversely, assuming a purchase is "done" simply because a user has a **J-TaxRefund** or **Ocean** account is dangerous (store passport typos, multi-TRSP routing, or HKSAR `CHN`/`HKG` MRZ mismatches can leave a purchase unlinked).
-- Assuming "Customs GREEN = Refund Automatically Coming" is dangerous for **Ocean Tax Refund** (forfeited if not manually withdrawn within 180 days) and **PIE VAT** (must manually withdraw within 18 months).
-- Treating **JapanRefund** like J-TaxRefund causes missed refunds because JapanRefund requires **per-receipt refund method selection** (immutable once chosen).
-
-### Core Product Principles
-1. **Separate 10 distinct lifecycle facts** — never collapse account setup, purchase linking, per-receipt method registration, customs clearance, manual withdrawal, and actual refund receipt into one boolean.
-2. **Persistent "My Refund Companies" (`我的退稅公司`) across trips** — store *user-declared readiness flags only*, with **zero PII** (never collect passport numbers, passwords, card numbers, CVVs, or bank account details).
-3. **Never auto-assume purchase linking** — even when an account is verified and auto-linking is supported, each purchase starts as `unverified` ("Verify it appears in portal before customs"), never silently marked `confirmed`.
-4. **Contextual disclosure** — Quick Add, Post-Save, Home, and Details adapt dynamically to **Operator Archetype × User's My Refund Companies state**.
-5. **100% Backward Compatibility & Offline-First** — preserve all legacy v1/v2 purchases, trips, customs checks, and JSON backups without overwriting completed refunds or guessing unknown states.
+**Date:** 2026-12-21 (Revised per Founder Review `t58u`)
+**Scope:** Docs-only architectural, UX, and data-model proposal on `grok/smart-receipt-parser` (no app code changes, no staging deploy, no `main`/production changes)
+**Companion Research:** [`docs/operator-workflow-audit-2026-12-21.md`](./operator-workflow-audit-2026-12-21.md)
 
 ---
 
-## 2. The 10-State Provider-Specific Lifecycle Model
+## Executive Summary of Rev 2 Changes (Addressing All 7 Founder Review Findings)
 
-Rather than a flat `status` enum, the tracker models **account-level readiness** (persistent across trips per operator) separately from **purchase-level & trip-level facts**:
-
-### A. Account-Level Facts (Persistent per Operator in `operatorProfiles[operatorId]`)
-
-| # | Lifecycle Dimension | Field | Allowed Values | Notes |
-|---|---|---|---|---|
-| 1 | **Account Existence** | `accountStatus` | `unknown` | `not_created` | `created` | `not_applicable` | `not_applicable` for Global Blue (optional) or airport cash networks |
-| 2 | **Passport Verification** | `passportVerificationStatus` | `unknown` | `not_verified` | `verified` | `needs_reverification` | Triggers warning if passport was renewed |
-| 3 | **Refund Destination Setup** | `refundDestinationStatus` | `unknown` | `not_set` | `set` | `per_receipt` | `per_receipt` for JapanRefund (no persistent default) |
-| 4 | **Account Validity** | `accountValidityStatus` + `lastConfirmedAt` + `passportChangedFlag` | `unknown` | `active` | `check_inactivity` | `invalidated_passport_change` | Flags J-TaxRefund 2-year inactivity risk & passport-renewal action (new account for J-TaxRefund; edit profile for JPrefund; contact support for Ocean) |
-
-### B. Purchase-Level & Trip-Level Facts (Per Purchase in `purchases[]`)
-
-| # | Lifecycle Dimension | Field | Allowed Values | Notes |
-|---|---|---|---|---|
-| 5 | **Purchase Linking** | `purchaseLinkStatus` | `unverified` | `confirmed` | `missing` | `not_applicable` | **Default: `unverified`** — NEVER auto-set to `confirmed` just because an account exists! |
-| 6 | **Transaction-Level Registration** | `txRegistrationStatus` | `not_required` | `pending` | `completed` | `unsure` | Required for PIE VAT (same-day), JPrefund (QR/ID/date+total), JapanRefund (method per receipt), GTF-Planet (method selection), WAmazing (per order), Global Blue (if not captured at store) |
-| 7 | **Trip-Level Requirements** | `tripRequirements` (on `trips[]` or derived) | `landingStampUploaded` (PIE VAT), `entryRecordUpdated` (Ocean), `passportRenewedSinceLastTrip` | Surfaces trip-level checklist without nagging on every receipt |
-| 8 | **Customs Clearance** | `customsStatus` + `customsClearedAt` | `pending` | `green` | `red_resolved` | `failed` | `expired` | Independent of registration! Deadline = purchase date + **90 days** (day after purchase = Day 1) |
-| 9 | **Refund Processing** | `refundProcessingStatus` + `withdrawalStatus` | `not_started` | `awaiting_customs` | `awaiting_withdrawal` | `processing` | `failed` | `expired` | **`awaiting_withdrawal`** explicitly powers post-customs reminders for **Ocean** (180d) & **PIE VAT** (18m)! |
-| 10 | **Actual Refund Receipt** | `actualRefund` + `refundReceivedAt` + `refundCompleted` | JPY integer (nullable) + ISO date + boolean | Immutable once user records actual refund received; never overwritten by account/registration edits |
+| # | Founder Finding (`t58u`) | Rev 2 Resolution |
+|---|---|---|
+| **1** | **CRITICAL — Existing data compatibility** (remove fabricated `status: "refunded"` & `p.actualRefund`; audit real prod/dev schemas; field-by-field matrix; evaluate additive extension vs schema bump; preserve `actual: 0`, photos, trips, overrides, backups) | Audited `main` and `grok/smart-receipt-parser` line-by-line. Replaced all fabricated fields with exact live keys (`refund_received`, `checks["jtf:receipt:" + id]` including `actual` & `photo`, `jtf:trips`). **Recommended keeping `SCHEMA_VERSION = 2` via additive `checks["jtf:*"]` namespace extension** — zero destructive migration, 100% forward/backward backup compatibility, explicit `actual === 0` preservation. |
+| **2** | **Never infer confirmed transaction linking** from legacy `registered` or `customs_done` | Legacy `registered` and `customs_done` records NEVER become `purchaseLinkStatus = "confirmed"`. They preserve `status` as-is and map internally to `legacy_marked_registered` / `unverified` until the user explicitly confirms the purchase appeared in the operator portal. |
+| **3** | **Provider-specific passport renewal** (no universal invalidation; preserve history) | Replaced universal invalidation with provider-specific guidance: **J-TaxRefund** → create new account; **JPrefund** → edit passport in existing account; **Ocean** → contact Ocean support (do NOT create duplicate account); **Per-receipt/lookup operators** → use new passport for new trips only. All historical purchases and `refund_received` records remain untouched. |
+| **4** | **Account inactivity** (separate provider login date vs tracker confirmation date; never claim expiry without evidence) | Split into `lastProviderLoginAt` (optional, user-reported, `null` by default) and `lastTrackerConfirmedAt` (when confirmed in this app). Never show an "Expired" badge; only show a gentle check reminder when `lastProviderLoginAt` is unknown or >18 months old on J-TaxRefund. |
+| **5** | **Regulatory & fee scoping** | Cross-referenced the revalidated 5-operator table in Phase 1 §5 (Ocean 180d post-customs withdrawal, PIE VAT same-day + 18m withdrawal, Global Blue 3m claim / 3w virtual prepaid card fallback, JPrefund 200d + cash lock, J-TaxRefund 180d + >¥1M bank account + 2y inactivity). Zero global fee constants. |
+| **6** | **UX simplification** (keep 10-state lifecycle internal; 4 customer questions; 8 mobile UI mockups A–H) | The 10-state lifecycle is strictly an internal selector engine. Every customer screen answers only **4 questions**: *What do I need to do? / When must I do it? / Where can I complete it? / Have I already completed it?* Added 8 realistic iPhone mobile mockups (`docs/mockups/mockup-a-...png` to `mockup-h-...png`). |
+| **7** | **Prioritised plan, migration fixtures & revised acceptance criteria** | Delivered P0/P1/P2 engineering plan with exact file touchpoints, 6 concrete before/after JSON migration fixtures, and 18 revised acceptance criteria covering all 7 findings. |
 
 ---
 
-## 3. Persistent "My Refund Companies" (`我的退稅公司`) Feature
+## 1. Actual Production (`main`) vs. Staging (`grok/smart-receipt-parser`) Schema Audit
 
-### What It Stores (Zero PII / Privacy-Safe)
-Stored locally in `localStorage` (and included in JSON export/import backups) under `store.operatorProfiles`:
-- Per operator ID (`j-taxrefund`, `ocean`, `jprefund`, `japanrefund`, `pie-vat`, `global-blue`, `gtf-planet`, `wamazing`, `samurai-tax`, etc.):
-  - `accountStatus`: `"created"` / `"not_created"` / `"unknown"`
-  - `passportVerificationStatus`: `"verified"` / `"not_verified"` / `"needs_reverification"` / `"unknown"`
-  - `refundDestinationStatus`: `"set"` / `"not_set"` / `"per_receipt"` / `"unknown"`
-  - `preferredMethodLabel`: optional non-sensitive label chosen from preset chips (e.g. `"Credit Card"`, `"Alipay"`, `"WeChat Pay"`, `"Bank Transfer"`, `"Airport Cash"` — **no card digits, no account numbers, no email/passwords**)
-  - `lastConfirmedAt`: ISO date (used to warn on J-TaxRefund's 2-year inactivity deletion!)
-  - `passportChangedFlag`: boolean
-- **Global "I Renewed / Replaced My Passport" Action (`換咗新護照？`):**
-  - One-tap flow that sets `passportChangedFlag = true` and `accountValidityStatus = "invalidated_passport_change"` on all previously verified operators, showing exact operator-specific recovery instructions:
-    - **J-TaxRefund:** *"Existing account cannot be updated — create a new account at `j-taxrefund.com/welcome`."*
-    - **JPrefund:** *"Update passport number in Purchaser Information, then re-register pending receipts."*
-    - **Ocean:** *"Do not create a new account — contact Ocean Support if details are locked."*
+### 1.1 Verified `localStorage` Keys (No IndexedDB Used)
 
----
+| Storage Key | Used In | Purpose |
+|---|---|---|
+| `japan-tax-free-purchases-v1` | `main` & `dev` (`app.js`) | Primary JSON store (`SCHEMA_VERSION = 2`). |
+| `japan-tax-free-purchases-v1-last-good` | `main` & `dev` (`app.js`) | On-device last-known-good recovery snapshot. |
+| `japan-tax-free-purchases-v1-corrupt` | `main` & `dev` (`app.js`) | Stashed unreadable payload during recovery flow. |
+| `japan-tax-free-purchases-v1-cleanup-pending` | `main` & `dev` (`app.js`) | Recovery cleanup marker. |
+| `japan-tax-free-ui-lang` | `main` & `dev` (`i18n.js`) | UI language preference (`"zh"` or `"en"`). |
 
-## 4. Contextual UX Flows & Screen Layouts
+> **Important audit finding on photos:** Receipt photos are **NOT** stored in IndexedDB. In `grok/smart-receipt-parser`, compressed receipt images are stored directly as `data:image/(jpeg|jpg|png|webp|gif);base64,...` strings inside `checks["jtf:receipt:" + id].photo` and are therefore automatically preserved by `app.js` save/export/import.
 
-### 4.1 My Refund Companies Hub (`我的退稅公司`, accessible from Guide / Settings / Home)
-
-```
-┌──────────────────────────────────────────────┐
-│ 我的退稅公司  My Refund Companies    [換咗新護照?] │
-├──────────────────────────────────────────────┤
-│ 跨行程記錄各公司帳戶準備狀態（唔會儲存護照號碼或卡號） │
-│                                              │
-│ ┌──────────────────────────────────────────┐ │
-│ │ J-TaxRefund（J&J）          [自動關聯型] │ │
-│ │ ✓ 已開戶 · ✓ 已驗護照 · ✓ 已設退款方式   │ │
-│ │ 方式：信用卡 · 上次確認：2026-12-10      │ │
-│ │ 有效期提醒：2 年無登入會自動刪除帳戶     │ │
-│ │ [更新狀態]  [打開官方網頁 ↗]             │ │
-│ └──────────────────────────────────────────┘ │
-│ ┌──────────────────────────────────────────┐ │
-│ │ Ocean Tax Refund       [自動關聯＋手動提款] │ │
-│ │ ✓ 已開戶 · ✓ 已驗護照 · ⚠ 未設退款方式   │ │
-│ │ 提醒：過海關後須 180 日內手動按 Withdraw │ │
-│ │ [更新狀態]  [打開官方網頁 ↗]             │ │
-│ └──────────────────────────────────────────┘ │
-│ ┌──────────────────────────────────────────┐ │
-│ │ JapanRefund               [逐張收據登記] │ │
-│ │ 每張收據須各自揀選退款方式（選定後一般唔改得）│ │
-│ │ [打開官方網頁 ↗]                         │ │
-│ └──────────────────────────────────────────┘ │
-└──────────────────────────────────────────────┘
-```
-
-### 4.2 Quick Add Contextual Guidance Matrix
-
-Quick Add replaces the generic one-size-fits-all `尚未登記 / 已登記 / 不確定` selector with **archetype-aware contextual controls** directly below the Refund Company selector:
-
-| Selected Operator Archetype | User's `operatorProfiles` State | What Quick Add Shows Below Operator Field | Primary CTA / Post-Save Behavior |
-|---|---|---|---|
-| **A. Account-First Auto-Linking** (`J-TaxRefund`) | **Account Ready** (created + passport verified + method set + active) | Compact green-tinted info card: *"你已設好 J-TaxRefund 帳戶，一般會自動關聯，唔使重複開戶。"* + 2-chip toggle: **這筆消費已喺帳戶見到嗎？** `[未核對（預設）]` `[已見到]` (+ >¥1M bank note if tax >¥1M) | Saves purchase cleanly with **no full registration nag modal**; shows compact toast / optional checklist: *"記得離境前確認帳戶見到呢筆紀錄"* |
-| **A. Account-First Auto-Linking** (`J-TaxRefund`) | **Not Set Up / Unknown / Passport Changed** | Compact setup prompt: **J-TaxRefund 帳戶準備狀態** `[未開戶]` `[已開戶並驗護照]` `[不確定]` + deadline badge (`180 日內`) | Post-Save opens **Account Setup Guide Modal** with 3 steps, official `j-taxrefund.com` link, and **"標記帳戶已設好"** (updates `operatorProfiles`) |
-| **B. Auto-Linking + Manual Withdrawal** (`Ocean`) | **Account Ready** | *"Ocean 一般會自動關聯。過海關後記得 180 日內手動按 Withdraw 提款。"* + link-check toggle `[未核對]` `[已見到]` | Saves with `withdrawalRequired: true`; Home queues manual withdrawal after customs GREEN |
-| **C. Per-Purchase / Per-Receipt** (`JPrefund`, `JapanRefund`, `GTF-Planet`) | Any | Explicit per-receipt status selector: **這張收據嘅登記狀態** `[尚未登記收據/方式]` `[已完成]` `[不確定]` + operator-specific warning (e.g., JapanRefund: *"每張收據須各自揀選退款方式，選定後一般唔改得"*; GTF-Planet: *"特區護照 MRZ 保持 CHN 唔好改 HKG"*) | Post-Save opens **Per-Receipt Registration Modal** with exact steps, verified link, **"標記此收據已完成"**, and **"稍後提醒"** |
-| **D. Same-Day App + Manual Withdrawal** (`PIE VAT`) | Any | Urgent amber banner: **⚠ 須於購買當日喺店舖／櫃檯用 PIE VAT App 提交申請！** + `[當日已提交]` `[尚未提交]` `[不確定]` | Post-Save prioritizes **Same-Day Action Card** (App Store + Web 6-digit code fallback) |
-| **E. Store-Captured / Conditional** (`Global Blue`) | Any | **喺店舖／櫃檯揀咗退款方式未？** `[店舖已揀（信用卡/錢包）]` `[打算機場攞現金]` `[未揀 / 不確定]` | If undesignated: explains 3-week virtual prepaid card fallback & 3-month claim window |
-| **F. Unverified / Unknown** (`Tourego`, `InTaxFree`, `Smaregi`, `Other`) | Any | Transparent neutral card: *"此退稅公司未公開完整網上流程，請按收據 QR 碼或店員指示辦理。"* + `[未處理]` `[已按收據完成]` `[不確定]` | Post-Save shows receipt-QR checklist + "補退稅公司" if `other` |
-
-**Critical Guardrail:** Opening an external portal link or scanning a receipt QR **NEVER** automatically flips `accountStatus`, `purchaseLinkStatus`, or `txRegistrationStatus` to completed. User confirmation is always explicit.
-
-### 4.3 Home Dashboard Actionable Queue (Priority-Ordered)
-
-Home's top action card groups outstanding tasks by **real operational urgency**, eliminating duplicate nags:
-1. **🔴 Same-Day Urgent (`今日截止`):** Unsubmitted **PIE VAT** purchases bought today.
-2. **🟠 Missing Refund Company (`待補公司`):** Purchases with `operator: "other"` → direct `[補退稅公司]` button.
-3. **🟡 Account Setup Needed (`帳戶待設定`):** One grouped card per operator (e.g., *"J-TaxRefund — 3 筆消費共用同一個帳戶"*) instead of 3 repetitive cards! Includes `[設定指引]` + `[標記帳戶已設好]`.
-4. **🟡 Per-Receipt Registration Needed (`收據待登記`):** Individual rows for **JapanRefund**, **JPrefund**, **GTF-Planet**, **WAmazing**, or undesignated **Global Blue** → direct `[登記指引]` + `[標記已完成]`.
-5. **🔵 Verify Purchase Linked (`待核對入帳紀錄`):** Compact grouped reminder before departure for Account-First operators (`J-TaxRefund`, `Ocean`) where `purchaseLinkStatus === "unverified"` → `[打開官網核對 ↗]` + `[全部已見到 ✓]`.
-6. **🟣 Customs Check Due (`海關待確認`):** Purchases with approaching 90-day customs deadline.
-7. **💰 Manual Withdrawal Needed (`待手動提款`):** Post-customs GREEN purchases on **Ocean** (180-day countdown!) and **PIE VAT** (18-month countdown) → direct `[前往提款 ↗]` + `[標記已申請提款]`.
-
-### 4.4 Purchase List & Details Modal (Retaining Round 4 Minimalism)
-
-- **Purchases List:** Retains Round 4's clean banking-style rows (Shop name, Tax-inclusive amount, Date, subtle chevron) + **one compact contextual pill** reflecting the *actual* next action:
-  - `待設帳戶` (amber) — Account-first operator not yet set up
-  - `待核對` (blue-gray) — Account ready, purchase link not yet verified
-  - `未登記` (amber) — Per-receipt registration pending
-  - `須當日申請` (red) — PIE VAT same-day pending
-  - `待提款` (purple) — Customs GREEN on Ocean/PIE VAT, manual withdrawal pending
-  - `待海關` (teal) — Ready for customs check
-  - `已退稅` (green) — Actual refund received
-- **Purchase Details Modal (3-Zone Hierarchy):**
-  1. **Zone 1 — Next Action & Account/Receipt Readiness:** Shows operator archetype badge, account readiness (with 1-tap jump to My Refund Companies), purchase-link status toggle (`未核對 / 已見到 / 搵唔到`), or per-receipt registration toggle (`未登記 / 已完成 / 不確定`), plus operator-specific verified guidance & links.
-  2. **Zone 2 — Customs & Payout Progress:** Independent Customs status (`待過海關 / GREEN / 需查驗`, 90-day deadline), Manual Withdrawal toggle (shown **only** for Ocean & PIE VAT after customs), and Actual Refund received input.
-  3. **Zone 3 — Purchase Details & Actions:** Shop, amount, tax, estimated refund, trip, receipt photo/URL, notes, **Edit**, and **Delete** (with confirmation).
-
----
-
-## 5. Backward-Compatible Data Model & Migration Strategy
-
-### 5.1 Storage & Schema (`SCHEMA_VERSION = 3`, Same `STORAGE_KEY`)
-
-Keep `STORAGE_KEY = "japan-tax-free-purchases-v1"` (with existing `last-good` / `corrupt` recovery keys untouched) and bump `SCHEMA_VERSION` from `2` to `3` using **purely additive fields**:
+### 1.2 Verified Top-Level Store & Export JSON Shape
 
 ```json
 {
-  "version": 3,
-  "trips": [
-    {
-      "id": "trip_1",
-      "name": "Tokyo Dec 2026",
-      "startDate": "2026-12-18",
-      "endDate": "2026-12-26",
-      "tripRequirements": {
-        "pieLandingStampUploaded": false,
-        "oceanEntryRecordUpdated": false
-      }
-    }
-  ],
-  "operatorProfiles": {
-    "j-taxrefund": {
-      "accountStatus": "created",
-      "passportVerificationStatus": "verified",
-      "refundDestinationStatus": "set",
-      "accountValidityStatus": "active",
-      "preferredMethodLabel": "credit_card",
-      "lastConfirmedAt": "2026-12-21",
-      "passportChangedFlag": false
+  "version": 2,
+  "exportedAt": "2026-12-21T05:00:00.000Z",
+  "uiLang": "zh",
+  "purchases": [ /* Purchase[] */ ],
+  "departureDate": "2026-12-28",
+  "airport": "narita",
+  "checks": {
+    "jtf:trips": [ { "name": "東京冬旅", "start": "2026-12-20", "departure": "2026-12-28", "airport": "narita" } ],
+    "jtf:active": "東京冬旅",
+    "jtf:all": { "airport": "", "departure": "" },
+    "jtf:customs:東京冬旅": false,
+    "jtf:receipt:<id>": {
+      "actual": 0,
+      "pending": false,
+      "draft": false,
+      "since": "2026-12-28",
+      "due": "2027-01-28",
+      "failed": false,
+      "missing": false,
+      "autoTrip": "東京冬旅",
+      "unassignedOn": "2026-12-21",
+      "photo": "data:image/jpeg;base64,..."
     }
   },
-  "purchases": [
-    {
-      "id": "p_123",
-      "shop": "UNIQLO Ginza",
-      "date": "2026-12-20",
-      "amount": 22000,
-      "taxRate": 10,
-      "tax": 2000,
-      "operator": "j-taxrefund",
-      "tripId": "trip_1",
-
-      "status": "registered",
-      "registered": true,
-      "registrationStatus": "registered",
-      "registrationExplicit": true,
-
-      "purchaseLinkStatus": "unverified",
-      "txRegistrationStatus": "not_required",
-      "customsStatus": "pending",
-      "customsClearedAt": null,
-      "refundProcessingStatus": "awaiting_customs",
-      "withdrawalStatus": "not_applicable",
-      "actualRefund": null,
-      "refundReceivedAt": null
-    }
-  ]
+  "groupBy": "date"
 }
 ```
 
-### 5.2 Deterministic, Lossless v1/v2 → v3 Migration Rules
+> **Architectural insight from `companion.js` L1–2:**
+> `/* Trip-scoped views. v7 preserves the entire checks dictionary on save and export. Use a separate namespace so no unknown fields on purchase rows are required. */`
+> Because `app.js` (`storeFromData`, `storePayload`, `exportPayload`, `parseImport`) preserves **every key inside `checks` verbatim** while `normalizePurchase()` strips unknown keys on individual `purchases[]` items, **`checks["jtf:*"]` is the native, battle-tested extension point of the codebase**.
 
-When `normalizeStore(data)` loads a v1 or v2 store or imports a v1/v2 JSON backup:
-1. **Never overwrite completed refunds:** If `p.status === "refunded"` or `p.actualRefund > 0`:
-   - Set `customsStatus = "green"` (unless explicitly stored otherwise), `refundProcessingStatus = "completed"`, `withdrawalStatus = "completed"` (if manual-withdrawal operator), and preserve `actualRefund` untouched.
-2. **Never assume unknown account state:** Initialize `operatorProfiles = {}` (all operators start as `unknown`, never fabricated from old purchases).
-3. **Never auto-assume purchase linking:** For migrated purchases on Account-First operators (`j-taxrefund`, `ocean`):
-   - If legacy `p.status === "not_registered"` → `purchaseLinkStatus = "unverified"`, `txRegistrationStatus = "not_required"`.
-   - If legacy `p.status === "registered"` or `"customs_done"` → `purchaseLinkStatus = "confirmed"` (respecting user's prior explicit confirmation), `customsStatus = (p.status === "customs_done" ? "green" : "pending")`.
-4. **Preserve `unsure`:** If legacy `p.registrationStatus === "unsure"` → `txRegistrationStatus = "unsure"` and `purchaseLinkStatus = "unverified"`.
-5. **Maintain legacy mirror fields (`status`, `registered`, `registrationStatus`) on save** so any legacy export reader or existing unit test checking core fields remains readable, while v3 logic reads the 10-state fields as source of truth.
-6. **Export/Import Round-Trip:** JSON backup export writes `version: 3` including `operatorProfiles` and `trips[].tripRequirements`; importing a v1 or v2 backup runs the exact same non-destructive migration pipeline.
+### 1.3 Field-by-Field Migration Matrix (Legacy → Production `main` → Staging `dev` → Proposed Additive Model)
 
----
+| Entity / Field | Legacy (v1 / Pre-v7) | Current Production (`main`, v2) | Current Staging (`grok/smart-receipt-parser`, v2) | Proposed Additive Model (v2 — No Bump Required) | Compatibility & Preservation Rule |
+|---|---|---|---|---|---|
+| `version` | `1` or omitted (array export) | `2` | `2` | **Keep `2`** (additive `checks["jtf:*"]`) | 100% readable by `main`, staging, and new builds; zero forced migration. |
+| `purchases[].id` | `string` (auto-generated if absent) | `string` (required unique) | `string` (required unique) | Unchanged | Keys `checks["jtf:receipt:" + id]`. |
+| `purchases[].shop, date, amount, tax` | Required core fields | Required core fields | Required core fields | Unchanged | Preserved verbatim. |
+| `purchases[].gross8, gross10` | Absent | Absent (stripped by `normalizePurchase`) | Optional safe int (`gross8 + gross10 === amount`) | Unchanged (optional) | Preserved when present on dev/new builds. |
+| `purchases[].operator, operatorOther` | Operator string + Other text | 13-item `OPERATORS` enum + `operatorOther` | Same | Unchanged | Unknown/Other explicitly flagged; never guessed. |
+| `purchases[].status` | `not_registered | registered | customs_done | refund_received` | Exact same 4 values | Exact same 4 values | **Exact same 4 values** (NO `"refunded"` rename!) | Preserves every completed `refund_received` and `customs_done` row untouched. |
+| `purchases[].registered` | `boolean` | `boolean` (kept on import; derived on editor save) | `boolean` (synced with `registrationStatus`) | Preserved as-is | Legacy `registered: true` is **never** promoted to `purchaseLinkStatus: "confirmed"`. |
+| `purchases[].registrationStatus, registrationExplicit` | Absent | Absent | `"not_registered" | "registered" | "unsure"` + `boolean` | Preserved as-is | Feeds internal workflow engine without fabricating link confirmation. |
+| `purchases[].operatorDeadline, notes, trip, scannedUrl, refundMethod, feePercent` | Optional / defaults (`refundMethod: "card"`) | Preserved in `normalizePurchase` | Preserved in `normalizePurchase` | Unchanged | Manual `feePercent`, `operatorDeadline`, `trip`, and `notes` overrides stay authoritative. |
+| `purchases[].actualRefundYen` (legacy) | Old purchase field | Deleted on editor save (`purchaseFromEditor`) | Deleted on editor save | Never re-introduced; read `checks["jtf:receipt:" + id].actual` | Real actual amount lives in `checks["jtf:receipt:" + id].actual`. |
+| `checks["jtf:receipt:" + id].actual` | Absent | Safe int `>= 0` (`valid(n) = isSafeInteger(n) && n >= 0`) | Safe int `>= 0` | Unchanged (`0` is an explicit valid refund!) | **CRITICAL:** Always test `Number.isSafeInteger(m.actual) && m.actual >= 0` — NEVER truthy `if (m.actual)` so `actual === 0` is never dropped! |
+| `checks["jtf:receipt:" + id].pending` | Absent | `boolean` (pending reg after `customs_done`) | `boolean` | Unchanged | Preserved verbatim. |
+| `checks["jtf:receipt:" + id].draft, since, due, failed, missing` | Absent | Optional receipt metadata | Optional receipt metadata | Unchanged | Preserved verbatim. |
+| `checks["jtf:receipt:" + id].autoTrip, unassignedOn` | Absent | Manual vs auto trip override markers | Same | Unchanged | Manual trip overrides (`p.trip && meta.autoTrip !== p.trip`) and explicit unassigned (`meta.unassignedOn`) stay untouched. |
+| `checks["jtf:receipt:" + id].photo` | Absent | Absent | `data:image/...;base64,...` | Unchanged | Preserved verbatim on save, export, and import. |
+| `checks["jtf:receipt:" + id].v2Workflow` *(NEW, optional)* | Absent | Ignored safely by `main` | Ignored safely by staging | Optional additive sub-object: `{ linkState, txRegState, withdrawalState, linkConfirmedAt, customsDoneAt, withdrawnAt }` | Absent on all existing records → engine derives conservative defaults without writing/fabricating history. |
+| `checks["jtf:trips"]` | Absent | `Array<{ name, start, departure, airport }>` | Same | Unchanged | All trips and trip-scoped views preserved. |
+| `checks["jtf:active"], checks["jtf:all"], checks["jtf:customs:" + trip]` | Absent | Active trip scope & trip customs checks | Same | Unchanged | Preserved verbatim. |
+| `checks["jtf:operator-profiles"]` *(NEW, optional)* | Absent | Ignored safely by `main` | Ignored safely by staging | Persistent cross-trip zero-PII map keyed by operator ID (`j-taxrefund`, `ocean`, etc.) | Holds account setup readiness, passport renewal prompt state, and separate `lastProviderLoginAt` vs `lastTrackerConfirmedAt`. |
+| `checks["jtf:passport-events"]` *(NEW, optional)* | Absent | Ignored safely by `main` | Ignored safely by staging | Optional `{ lastRenewedAt: "YYYY-MM-DD" }` | Records passport renewal date without mutating past purchases or universally wiping operator profiles. |
 
-## 6. Recommended Engineering Implementation Plan
+### 1.4 Evaluation: Additive Extension of Existing Schema vs. `SCHEMA_VERSION = 3` Bump
 
-Break implementation into **4 small, testable commits** on `grok/smart-receipt-parser` (after Founder approval):
-
-| Phase | Target Files | Scope of Work |
+| Criterion | Option A: Additive Extension in `checks["jtf:*"]` (Keep `SCHEMA_VERSION = 2`) — **RECOMMENDED** | Option B: Formal `SCHEMA_VERSION = 3` Bump + Purchase Row Mutation |
 |---|---|---|
-| **Step 1: Operator Metadata & Archetypes** | `operators-data.js`, `i18n.js` | Add `workflowArchetype`, `autoLinksPurchases`, `crossMerchantAccount`, `accountPersistsAcrossTrips`, `requiresPerReceiptMethod`, `requiresManualWithdrawal`, `withdrawalDeadlineDays`, `accountInactivityExpiryDays`, `passportRenewalRule`, `hksarMrzWarning`, and verified 2026-12-21 source links for all 12+ operators (including Smaregi, AddSmart, LINKTIVITY notes, SAMURAI TAX 120d claim expiry, J-TaxRefund 2yr expiry & >¥1M bank note). |
-| **Step 2: v3 State Model & Migration** | `app.js` | Add `operatorProfiles` store slice, 10-state purchase normalization, lossless v1/v2 → v3 migration, `deriveNextAction(purchase, operatorProfile, operatorMeta)` pure state machine, passport-renewal invalidation helper, and backup import/export support. |
-| **Step 3: My Refund Companies & Contextual UI** | `companion.js`, `index.html`, `styles.css`, `i18n.js` | Build **My Refund Companies** hub (`我的退稅公司`) + passport-renewal button; upgrade Quick Add contextual guidance, Post-Save adaptive modal, Home priority action queue, Purchases list compact status pills, and 3-zone Purchase Details modal. |
-| **Step 4: Service Worker, Tests & Staging QA** | `sw.js`, `tests/round6-workflows.cjs`, `staging/build.mjs` | Bump SW cache version, add comprehensive automated regression suite + mobile visual QA (390×844 & 320×844), deploy to staging for Founder UAT. |
+| **Risk to existing production data** | **Near zero.** Zero rewrites of `purchases[]`; `main` already preserves unknown `checks` keys verbatim. | **High.** Any bug in a one-shot migrator risks corrupting `purchases[]` or dropping fields during rollback. |
+| **Backup interoperability** | A backup exported from the new version can still be imported into production `main` (v2) without failing validation or losing purchases, trips, `actual: 0`, or photos. | Old builds reject or mishandle v3 backups; rollback between staging and prod breaks. |
+| **Zero-fabrication guarantee** | Legacy records have no `v2Workflow` sub-object, making it structurally impossible to confuse historical `status: "registered"` with newly confirmed linking. | Eagerly backfilling `purchaseLinkStatus` during migration risks fabricating facts. |
+| **Codebase alignment** | Matches the exact documented architecture of `companion.js` (L1–2) and `app.js` (L10: *"Keep v2. The companion uses namespaced checklist entries preserved by v7."*). | Contradicts the repo's established v2 stability contract. |
+
+**Recommendation:** Adopt **Option A — Additive Extension under `SCHEMA_VERSION = 2`**. Store persistent operator setup in `checks["jtf:operator-profiles"]` and optional per-receipt workflow confirmations in `checks["jtf:receipt:" + id].v2Workflow`. Do **NOT** bump `SCHEMA_VERSION` and do **NOT** rename `refund_received` or `checks["jtf:receipt:" + id].actual`.
 
 ---
 
-## 7. Regression & Acceptance Test Scenarios
+## 2. Non-Fabrication Policy: Never Infer Confirmed Transaction Linking
 
-### A. Archetype Workflow Tests
-1. **J-TaxRefund Account Ready (No Nag):** Mark J-TaxRefund as Created + Passport Verified + Method Set in My Refund Companies → Quick Add UNIQLO ¥22,000 → Verify Quick Add does **not** ask to register an account, saves with `purchaseLinkStatus: "unverified"`, and Home shows a compact *"Verify purchase appears"* reminder rather than *"Register account"*.
-2. **J-TaxRefund First-Time User:** Fresh state → Quick Add Don Quijote ¥15,000 → Quick Add shows 180-day deadline & account setup selector → Post-Save opens Account Setup Guide with `j-taxrefund.com` → Clicking link does **NOT** mark account as set up → Tapping "Mark account ready" updates `operatorProfiles["j-taxrefund"]` and clears setup prompt for subsequent Matsumoto Kiyoshi purchase.
-3. **JapanRefund Per-Receipt Method:** Quick Add two JapanRefund purchases → Both require individual per-receipt refund method registration; marking Receipt #1 completed does **NOT** mark Receipt #2 completed; UI displays *"Generally cannot be changed after selection"*.
-4. **JPrefund vs. J-TaxRefund vs. JapanRefund Distinction:** Verify each displays its distinct legal operator, portal URL, deadline (180d vs 200d vs unconfirmed), and workflow archetype.
-5. **Ocean Manual Withdrawal Trap:** Ocean account ready → Purchase saved → User marks Customs GREEN → Purchase moves to **`待手動提款` (Manual Withdrawal Needed)** with 180-day forfeiture warning, NOT "Refund coming automatically".
-6. **PIE VAT Same-Day Urgent + Manual Withdrawal:** Quick Add PIE VAT purchase for today → Home pins **Same-Day Urgent** card; after customs GREEN, queues **Manual Withdrawal (18-month window)**.
-7. **Global Blue Store-Captured vs. Undesignated:** Selecting "Store captured card" suppresses registration nag; selecting "Undesignated" surfaces 3-week virtual prepaid card fallback and 3-month claim window.
-8. **GTF-Planet HKSAR MRZ Warning:** Selecting GTF-Planet displays the official `CHN` vs `HKG` MRZ warning and 6-month post-GREEN deadline.
-9. **Unverified Operator (`Tourego`, `InTaxFree`, `Other`):** No invented deadlines or account claims; displays transparent *"Follow receipt QR / store leaflet"*.
+Per Founder Review Point 2:
+- **Hard Rule:** Existing `p.status === "registered"`, `p.registered === true`, `p.registrationStatus === "registered"`, or `p.status === "customs_done"` MUST **NEVER** be auto-mapped to `linkState = "confirmed"`.
+- **Internal Mapping for Legacy / Unannotated Records:**
+  - If `m.v2Workflow?.linkState` is explicitly set by a user action (`"confirmed" | "not_found" | "unverified"`), use it.
+  - Otherwise, if `p.status === "refund_received"`, the lifecycle is complete (no pre-departure link nag).
+  - Otherwise, if `p.status === "registered"` or `p.status === "customs_done"`, represent the internal state as **`legacy_marked_registered`** (displayed neutrally as *"Marked registered (legacy)"* / *「已標記為已登記（舊紀錄）」*, NOT *"Confirmed linked in portal"*).
+  - For new purchases on Account-First operators (J-TaxRefund, Ocean) where the user already has a ready account, default `linkState` to **`"unverified"`** (NOT `"confirmed"`) so the app reminds them to verify the purchase appeared in the operator's portal before departure.
 
-### B. Cross-Trip, Validity & Migration Tests
-10. **Cross-Trip Persistence:** Create Trip 1 (Dec 2026) and Trip 2 (Feb 2027) → `operatorProfiles` persists across trips while `purchaseLinkStatus` and `customsStatus` stay strictly per-purchase.
-11. **Passport Renewal Invalidation:** Tap *"I renewed my passport"* → J-TaxRefund flags `invalidated_passport_change` (*"Create new account at /welcome"*), JPrefund flags *"Update Purchaser Information"*, Ocean flags *"Contact support, do not create duplicate account"*.
-12. **Inactivity Warning:** Set `j-taxrefund.lastConfirmedAt` to >22 months ago → UI warns of 2-year inactivity auto-deletion.
-13. **Legacy v1/v2 Backup Import:** Import a Round 4 / Round 5 JSON backup containing `not_registered`, `registered`, `customs_done`, `refunded` (with `actualRefund: 1800`), and `unsure` purchases → Zero data loss, completed refund untouched, `operatorProfiles` not fabricated, `purchaseLinkStatus` not falsely assumed.
-14. **Privacy & Offline Guarantees:** Inspect `localStorage` and exported JSON → zero passport numbers, passwords, or card/bank digits stored; offline reload serves all updated operator guides and My Refund Companies state cleanly.
-15. **Founder's 5 First-Time-User Acceptance Questions:** Verify a first-time user can answer within 10 seconds on mobile (390px & 320px): *(1) What do I need to do? (2) Where do I register? (3) When is the deadline? (4) Which purchases remain outstanding? (5) How do I record completion?*
+---
+
+## 3. Provider-Specific Passport Renewal (No Universal Invalidation)
+
+Per Founder Review Point 3, tapping **"I Renewed My Passport"** (`我換咗新護照`) in **My Refund Companies** records `checks["jtf:passport-events"] = { lastRenewedAt: todayIso() }` and applies **provider-specific** rules ONLY to active/future trips:
+
+| Operator Category | Operator(s) | Action on Passport Renewal | Account State Change |
+|---|---|---|---|
+| **Cannot Edit Passport — New Account Required** | **J-TaxRefund** | Prompt: *"J-TaxRefund cannot change passport numbers on an existing account. Create a new account at `j-taxrefund.com/welcome` after your first purchase on the new passport."* | Set `passportActionNeeded: "create_new_account"` (only if user previously marked J-TaxRefund ready). |
+| **Editable In-Account** | **JPrefund** | Prompt: *"Update your passport number in JPrefund → Purchaser Information before your next purchase."* | Set `passportActionNeeded: "update_in_account"` (account stays valid; no re-creation). |
+| **Locked Once Linked — Contact Support** | **Ocean** | Prompt: *"Ocean locks your passport once linked to a purchase. Contact Ocean Support to update it — do NOT create a duplicate account."* | Set `passportActionNeeded: "contact_support_no_duplicate"`. |
+| **Per-Receipt / Lookup / Same-Day App / Unknown** | **JapanRefund**, **GTF-Planet**, **PIE VAT**, **Global Blue**, **WAmazing**, **SAMURAI TAX**, **Other/Unknown** | No account invalidation! Show informational note: *"Just present and enter your new passport for new trips/receipts."* | **No change** (do not mark broken or force re-setup). |
+
+**Historical Preservation Invariant:** Passport renewal **NEVER** modifies any existing `purchases[]` row, any `checks["jtf:receipt:" + id]` record, any `refund_received` / `actual` amount (including `0`), or any past trip in `jtf:trips`.
+
+---
+
+## 4. Account Inactivity: Separate Dates & Evidence-Based Reminders
+
+Per Founder Review Point 4, the tracker **cannot observe** when the user actually logged into an external operator website. Therefore, `checks["jtf:operator-profiles"][operatorId]` strictly separates:
+
+```json
+{
+  "accountStatus": "ready",
+  "passportVerified": true,
+  "refundDestinationReady": true,
+  "lastTrackerConfirmedAt": "2026-12-21",
+  "lastProviderLoginAt": null,
+  "passportActionNeeded": null
+}
+```
+
+- **`lastTrackerConfirmedAt`**: ISO date when the user tapped "Already set up" / "Updated" inside this tracker.
+- **`lastProviderLoginAt`**: Optional ISO date **explicitly entered by the user** (`null` / unknown by default).
+- **Inactivity Display Rule (J-TaxRefund 2-year deletion policy):**
+  - **NEVER** display an *"Account Expired"* or *"Deleted"* badge — the app does not have sufficient evidence.
+  - If `lastProviderLoginAt` is **null** or **≥ 18 months ago** (and `lastTrackerConfirmedAt` is also ≥ 18 months ago), display a **neutral check prompt**: *"J-TaxRefund deletes accounts after 2 years of inactivity. If you haven't logged in recently, sign in to confirm your account is still active."*
+  - Provide a one-tap **"I logged in today"** button that updates `lastProviderLoginAt = todayIso()` without requiring re-onboarding.
+
+---
+
+## 5. Regulatory & Fee Scoping Invariants
+
+All deadlines, exceptions, and payment-method differences are driven directly by the **Revalidated Regulatory Table** in [`docs/operator-workflow-audit-2026-12-21.md` §5](./operator-workflow-audit-2026-12-21.md):
+- **Statutory 90-day customs check** (from day after purchase) applies to all operators.
+- **Operator deadlines & triggers are strictly per-operator:**
+  - **PIE VAT:** Same-day store/counter submission (urgent today) + 18-month manual withdrawal after customs.
+  - **Ocean:** 180-day **manual withdrawal** counted from **customs confirmation (`Approved`)** — forfeiture if missed; no airport cash.
+  - **Global Blue:** 3-month claim from customs validation; 3-week post-departure auto-email virtual prepaid card fallback; Glory does not support Global Blue.
+  - **JPrefund:** 200 days from purchase date; choosing airport cash locks receipt to cash.
+  - **J-TaxRefund:** 180 days from day after purchase; >¥1,000,000 refunds require separate bank account; 2-year inactivity auto-deletion.
+- **Zero global fee assumptions:** Operator fees (e.g., Cash Japan 10%, Glory 1.1%, WAmazing 20% min ¥300, PIE VAT 1.5–3.0% + 0.28–0.36%, Ocean ~1–3%) and merchant fees (e.g., UNIQLO ~10%) apply **strictly** to their named operator/merchant/method. Unknown operators always show *"Fee unknown — check receipt"* (`手續費未明 — 請睇收據`).
+
+---
+
+## 6. UX Simplification: Internal 10-State Engine → 4 Customer Questions
+
+### 6.1 Architectural Boundary
+
+The 10-state lifecycle (*account existence, passport verification, refund destination, account validity/inactivity, purchase link status, transaction registration, trip/customs requirements, customs clearance, refund processing/withdrawal, actual refund*) lives **100% inside a pure selector module** (`workflow-engine.js`). Users **never** see 10 state labels or jargon like `txRegistrationStatus`.
+
+Every customer-facing card, Quick Add guidance box, and Purchase Details panel is rendered by mapping the internal state into **exactly 4 plain-language answers**:
+
+1. **What do I need to do?** (*要做啲咩？*) — One concrete next action (or *"Nothing to do right now"*).
+2. **When must I do it?** (*幾時前要做？*) — Exact deadline + trigger event (e.g., *"Today at the store"*, *"Within 180 days of customs (by 26 Jun 2027)"*, *"Before departure"*).
+3. **Where can I complete it?** (*去邊度做？*) — Direct official link/app/counter (e.g., `j-taxrefund.com`, `refund.jptaxfree.net`, `app.ocean.inc`, PIE VAT app, airport customs kiosk / VJW).
+4. **Have I already completed it?** (*做咗未？*) — One clear toggle/confirmation button matching the real step (e.g., *"I've set up my account"*, *"Seen in portal"*, *"Method chosen for this receipt"*, *"Tapped Withdraw"*).
+
+### 6.2 Realistic Mobile UI Mockups (Scenarios A–H)
+
+All 8 screens were rendered at iPhone Pro mobile viewport (`390×844`, Dynamic Island safe area, matching `companion.css` travel teal palette and Traditional Chinese + HK-English UI):
+
+- **Overview Grid 1 (Scenarios A–D):** [`docs/mockups/mockups-grid-1-a-to-d.png`](./mockups/mockups-grid-1-a-to-d.png)
+- **Overview Grid 2 (Scenarios E–H):** [`docs/mockups/mockups-grid-2-e-to-h.png`](./mockups/mockups-grid-2-e-to-h.png)
+
+| Scenario | File | Key UX Principle Demonstrated |
+|---|---|---|
+| **A. First-time J-TaxRefund user** | [`mockup-a-first-time-jtaxrefund.png`](./mockups/mockup-a-first-time-jtaxrefund.png) | Explains 1-time account + passport + refund method setup (auto-links future J&J shops), 180-day window, official `j-taxrefund.com` link, zero jargon. |
+| **B. Returning J-TaxRefund user** | [`mockup-b-returning-jtaxrefund.png`](./mockups/mockup-b-returning-jtaxrefund.png) | Shows *"Saved: J-TaxRefund account ready"* with **zero repeated setup nag**; reminds user only to confirm the receipt appeared before departure (never assumes auto-link succeeded). |
+| **C. JapanRefund per-receipt registration** | [`mockup-c-japanrefund-per-receipt.png`](./mockups/mockup-c-japanrefund-per-receipt.png) | Clearly states each receipt requires its own refund method selection at `refund.jptaxfree.net` and warns that the choice is locked once submitted. |
+| **D. PIE VAT same-day registration** | [`mockup-d-pievat-same-day.png`](./mockups/mockup-d-pievat-same-day.png) | High-urgency red **"Today at store / counter"** banner + clear note that withdrawal is manual in PIE VAT app within 18 months after customs. |
+| **E. Ocean post-customs withdrawal** | [`mockup-e-ocean-post-customs-withdrawal.png`](./mockups/mockup-e-ocean-post-customs-withdrawal.png) | Shows Customs GREEN done, but prominently flags **action still required**: must manually tap Withdraw in `app.ocean.inc` within 180 days of customs approval or refund expires permanently. |
+| **F. Unknown operator** | [`mockup-f-unknown-operator.png`](./mockups/mockup-f-unknown-operator.png) | Honest, zero-hallucination guidance: instructs user to check receipt QR/URL, refuses to guess deadlines or fees, offers one-tap "Update operator later". |
+| **G. Passport renewal** | [`mockup-g-passport-renewal.png`](./mockups/mockup-g-passport-renewal.png) | Provider-specific checklist inside **My Refund Companies** (J-TaxRefund → new account; JPrefund → edit in-account; Ocean → contact support, no duplicate) + explicit reassurance that past trips & completed refunds stay untouched. |
+| **H. Home dashboard with mixed tasks** | [`mockup-h-home-mixed-tasks.png`](./mockups/mockup-h-home-mixed-tasks.png) | Priority-ordered action queue answering What / When / Where / Done across PIE VAT (Today), Ocean (post-customs withdraw), JapanRefund (per-receipt), and Returning J-TaxRefund (pre-departure check). |
+
+---
+
+## 7. Prioritised Implementation Plan, Concrete Migration Fixtures & Revised Acceptance Criteria
+
+### 7.1 Prioritised Engineering Plan (P0 → P1 → P2)
+
+| Priority | Milestone | Exact File Touchpoints | Deliverable |
+|---|---|---|---|
+| **P0** | **Additive Storage Helpers & Pure Workflow Engine** | `workflow-engine.js` *(new pure module)*, `operators-data.js`, `app.js` (export/import verification only — keep `SCHEMA_VERSION = 2`) | Operator archetype metadata, 4-question selector (`nextActionFor(purchase, receiptMeta, operatorProfiles, passportEvents, today)`), strict non-fabrication mapping for legacy `registered`/`customs_done`, explicit `actual === 0` guard, unit tests in `tests/`. |
+| **P1** | **My Refund Companies Hub + Provider-Specific Passport Renewal + Contextual Quick Add** | `companion.js`, `companion.css`, `i18n.js`, `index.html` | Persistent cross-trip `checks["jtf:operator-profiles"]` drawer/tab (zero PII), separate `lastProviderLoginAt` vs `lastTrackerConfirmedAt`, provider-specific "I Renewed My Passport" flow, contextual Quick Add & Post-Save cards (Scenarios A–F). |
+| **P2** | **Home Priority Queue, Post-Customs Withdrawal Tracking & Full Regression Suite** | `companion.js`, `tests/workflow-migration.test.js` *(new)* | Priority-ordered Home action queue (Scenario H), Ocean 180d & PIE VAT 18m post-customs withdrawal reminders, automated fixture tests covering all 6 migration fixtures and 18 acceptance criteria. |
+
+### 7.2 Concrete JSON Migration Fixtures (Before → After)
+
+#### Fixture 1 — Production `main` Completed Refund with Explicit `actual: 0` (MUST Preserve Zero!)
+- **Before (loaded from `main` `localStorage` or JSON backup):**
+```json
+{
+  "version": 2,
+  "purchases": [
+    { "id": "p_zero", "shop": "Don Quijote Shibuya", "date": "2026-11-10", "amount": 5500, "tax": 500, "operator": "J-TaxRefund", "operatorOther": "", "registered": true, "operatorDeadline": "", "status": "refund_received", "notes": "Item consumed before customs", "trip": "Tokyo Nov", "scannedUrl": "", "refundMethod": "card", "feePercent": "" }
+  ],
+  "checks": {
+    "jtf:trips": [{ "name": "Tokyo Nov", "start": "2026-11-08", "departure": "2026-11-14", "airport": "narita" }],
+    "jtf:receipt:p_zero": { "actual": 0 }
+  }
+}
+```
+- **After (loaded by Rev 2 build & re-exported):**
+  - `version` remains `2`, `purchases[0].status` remains `"refund_received"`, `checks["jtf:receipt:p_zero"].actual` remains `0` (integer), `receivedYen === 0` (NOT `null`), Home does NOT prompt "Enter amount received".
+
+#### Fixture 2 — Legacy `registered` & `customs_done` Records (MUST NOT Infer `linkState: "confirmed"`)
+- **Before:**
+```json
+{
+  "version": 2,
+  "purchases": [
+    { "id": "p_leg_reg", "shop": "UNIQLO Ginza", "date": "2026-12-18", "amount": 22000, "tax": 2000, "operator": "J-TaxRefund", "operatorOther": "", "registered": true, "operatorDeadline": "", "status": "registered", "notes": "", "trip": "Tokyo Dec", "scannedUrl": "", "refundMethod": "card", "feePercent": "" },
+    { "id": "p_leg_cust", "shop": "Bic Camera", "date": "2026-12-18", "amount": 55000, "tax": 5000, "operator": "Ocean", "operatorOther": "", "registered": true, "operatorDeadline": "", "status": "customs_done", "notes": "", "trip": "Tokyo Dec", "scannedUrl": "", "refundMethod": "card", "feePercent": "" }
+  ],
+  "checks": { "jtf:receipt:p_leg_cust": { "pending": false } }
+}
+```
+- **After (derived in memory; storage untouched until user acts):**
+  - `p_leg_reg`: internal `linkState` is `"legacy_marked_registered"` (**NOT** `"confirmed"`); `status` stays `"registered"`.
+  - `p_leg_cust`: internal `linkState` is `"legacy_marked_registered"` (**NOT** `"confirmed"`); because operator is **Ocean** and `status === "customs_done"` with no `withdrawnAt`, Home surfaces the **Ocean 180-day manual withdrawal reminder**.
+
+#### Fixture 3 — Staging Record with Receipt Photo, Split Tax (`gross8`/`gross10`) & Manual Trip/Fee Overrides
+- **Before:**
+```json
+{
+  "version": 2,
+  "purchases": [
+    { "id": "p_stg", "shop": "Matsumoto Kiyoshi", "date": "2026-12-20", "amount": 11000, "tax": 962, "gross8": 2160, "gross10": 8840, "operator": "J-TaxRefund", "operatorOther": "", "registered": false, "registrationStatus": "unsure", "registrationExplicit": true, "operatorDeadline": "2027-06-18", "status": "not_registered", "notes": "Manual fee from receipt", "trip": "Osaka Manual", "scannedUrl": "https://j-taxrefund.com/...", "refundMethod": "card", "feePercent": 10 }
+  ],
+  "checks": {
+    "jtf:receipt:p_stg": { "photo": "data:image/jpeg;base64,/9j/4AAQ...", "unassignedOn": "" }
+  }
+}
+```
+- **After:** `gross8`, `gross10`, `feePercent: 10`, `operatorDeadline`, manual `trip: "Osaka Manual"` (not overwritten because `autoTrip !== "Osaka Manual"`), and `checks["jtf:receipt:p_stg"].photo` are preserved byte-for-byte.
+
+#### Fixture 4 — Legacy v1 Array-Only Backup Import
+- **Before:** `[ { "shop": "Loft", "date": "2026-11-12", "amount": 6600, "tax": 600, "operator": "JapanRefund", "registered": false, "status": "not_registered" } ]`
+- **After:** Imported cleanly by `parseImport()`, assigned an `id`, defaults `refundMethod: "card"`, `checks["jtf:operator-profiles"]` remains untouched, and Home shows JapanRefund per-receipt method guidance.
+
+#### Fixture 5 — Passport Renewal Preserving History & Provider-Specific Actions
+- **Before:** User has completed `refund_received` receipt (`actual: 1800`) from Nov 2026 trip, plus `checks["jtf:operator-profiles"]` with `j-taxrefund: ready`, `jprefund: ready`, `ocean: ready`, `japanrefund: ready`.
+- **After tapping "I Renewed My Passport" on `2026-12-21`:**
+  - `checks["jtf:passport-events"] = { "lastRenewedAt": "2026-12-21" }`.
+  - `j-taxrefund.passportActionNeeded = "create_new_account"`.
+  - `jprefund.passportActionNeeded = "update_in_account"`.
+  - `ocean.passportActionNeeded = "contact_support_no_duplicate"`.
+  - `japanrefund.passportActionNeeded = null` (unchanged).
+  - Nov 2026 purchase and `checks["jtf:receipt:..."]["actual"] === 1800` are **100% untouched**.
+
+#### Fixture 6 — J-TaxRefund Inactivity Date Separation
+- **State:** `j-taxrefund: { accountStatus: "ready", lastTrackerConfirmedAt: "2026-12-21", lastProviderLoginAt: null }`.
+- **Expected UI:** Shows **NO** "Expired" badge. Shows optional neutral note: *"J-TaxRefund deletes accounts after 2 years of inactivity — confirm you've logged in recently."*
+
+### 7.3 Revised Acceptance Criteria
+
+1. **AC-1 (Zero Schema Breakage):** `SCHEMA_VERSION` remains `2`; backups exported from the new build import cleanly into both new builds and production `main` without losing purchases, trips, or `checks`.
+2. **AC-2 (Zero Refund Preservation):** A `refund_received` record with `checks["jtf:receipt:" + id].actual === 0` renders as `¥0` received and is NEVER treated as missing/unrecorded.
+3. **AC-3 (Photo & Override Preservation):** `checks["jtf:receipt:" + id].photo`, `jtf:trips`, manual `feePercent`, `operatorDeadline`, `autoTrip` / `unassignedOn` manual trip assignments, and `gross8`/`gross10` survive load, edit, export, and import untouched.
+4. **AC-4 (No Fabricated Linking):** Legacy `status: "registered"` or `status: "customs_done"` NEVER sets `linkState = "confirmed"`.
+5. **AC-5 (Returning Account-First UX):** A returning J-TaxRefund user with `accountStatus: "ready"` sees NO repeated registration form in Quick Add, only a pre-departure confirmation reminder ("Confirm purchase appeared before flight").
+6. **AC-6 (First-Time Account-First UX):** A first-time J-TaxRefund user sees a clear 1-time setup card explaining passport scan + refund method + 180-day window + `j-taxrefund.com` link, with a >¥1,000,000 bank-account note when tax > ¥1,000,000.
+7. **AC-7 (Per-Receipt UX):** JapanRefund always prompts per-receipt refund method selection at `refund.jptaxfree.net` and warns that selection is locked once submitted, even for returning users.
+8. **AC-8 (Same-Day PIE VAT Urgency):** PIE VAT purchases dated today surface a top-priority **"Today at store / counter"** action card; after customs, they surface the **18-month manual withdrawal** reminder.
+9. **AC-9 (Ocean Manual Withdrawal):** Ocean purchases with `status: "customs_done"` and no `withdrawnAt` stay in the active Home action queue with a **180-day post-customs withdrawal** deadline warning and `app.ocean.inc` link.
+10. **AC-10 (Global Blue 3-Week / 3-Month Rules):** Global Blue purchases surface the 3-month customs claim window and note the 3-week post-departure virtual prepaid card fallback (plus warning that Glory does not support Global Blue).
+11. **AC-11 (JPrefund 200-Day & Cash Lock):** JPrefund surfaces the 200-day purchase-date window and warns that selecting airport cash locks the receipt to cash.
+12. **AC-12 (Unknown Operator Honesty):** `operator: "Other"` / unknown operator NEVER invents a deadline or fee, prompts user to check the receipt QR/URL, and lets them update the operator later.
+13. **AC-13 (Provider-Specific Passport Renewal):** Tapping "I Renewed My Passport" updates ONLY affected providers (J-TaxRefund = new account, JPrefund = edit in-account, Ocean = contact support without duplicate) and NEVER invalidates per-receipt operators or alters historical purchases/refunds.
+14. **AC-14 (Inactivity Evidence Discipline):** `lastProviderLoginAt` and `lastTrackerConfirmedAt` are stored separately; the UI NEVER displays an "Account Expired" badge without user confirmation.
+15. **AC-15 (Zero Global Fee Leakage):** No operator-specific or merchant-specific fee (Cash Japan 10%, Glory 1.1%, WAmazing 20%, UNIQLO ~10%) is applied to any other operator or method.
+16. **AC-16 (4-Question Customer Simplicity):** No customer-facing screen displays internal 10-state enum names; every action card answers What / When / Where / Done.
+17. **AC-17 (Zero PII Stored):** `checks["jtf:operator-profiles"]` and `checks["jtf:passport-events"]` contain zero passport numbers, passwords, card numbers, or bank account numbers.
+18. **AC-18 (Dynamic Island & Mobile Ergonomics):** All new screens respect `--safe-top` (Dynamic Island on iPhone 18 Pro) and `--tap: 44px` touch targets with zero horizontal overflow at `390px` viewport.
