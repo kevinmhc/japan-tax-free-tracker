@@ -1076,6 +1076,29 @@ input[type="search"], input[type="url"], textarea {
 .op-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .op-links a { color: var(--accent); font-size: 13px; }
 
+.op-reg-guide {
+  grid-template-columns: minmax(72px, 110px) minmax(0, 1fr);
+}
+.op-reg-guide .op-row-label,
+.op-reg-guide .op-row-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.op-reg-guide .op-row-value p,
+.op-reg-guide .op-row-value li,
+.op-reg-guide .op-row-value a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.op-entry-points {
+  margin: 8px 0 0;
+  padding-left: 1.1em;
+}
+.op-entry-points li { margin: 4px 0; }
+.op-entry-points a { color: var(--accent); }
+
 /* ---------- Checklist ---------- */
 
 .checklist-setup { margin-bottom: 14px; }

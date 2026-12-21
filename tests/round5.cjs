@@ -40,8 +40,8 @@ const SAMPLE = {
     args: ["--no-sandbox", "--disable-dev-shm-usage"]
   });
 
-  async function withPage(fn) {
-    const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  async function withPage(fn, width = 390) {
+    const context = await browser.newContext({viewport: {width, height: 844}, isMobile: true, hasTouch: true});
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.on("dialog", async dialog => { await dialog.accept(); });
@@ -161,6 +161,32 @@ const SAMPLE = {
     assert.match(donki, /j-taxrefund\.com/);
     console.log("PASS Operator guides use verified 2026-12-21 facts and typed entry points");
   });
+
+  for (const width of [390, 320]) {
+    await withPage(async page => {
+      await page.click("#tab-operators");
+      await page.selectOption("#op-jump", "ocean");
+      await page.waitForFunction(() => document.querySelectorAll(".operator-card").length === 1);
+      await page.locator("#operator-card-ocean details.op-details").evaluate(el => { el.open = true; });
+      const overflow = await page.evaluate(() => {
+        const card = document.getElementById("operator-card-ocean");
+        const row = card.querySelector(".op-reg-guide");
+        const cardBox = card.getBoundingClientRect();
+        const nodes = [card, row, ...row.querySelectorAll("p, li, a, span")];
+        return {
+          cardFits: card.scrollWidth <= card.clientWidth,
+          rowFits: row.scrollWidth <= row.clientWidth,
+          pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          inside: nodes.every(node => node.getBoundingClientRect().right <= cardBox.right + 0.5)
+        };
+      });
+      assert.equal(overflow.cardFits, true, "operator card fits at " + width);
+      assert.equal(overflow.rowFits, true, "registration row fits at " + width);
+      assert.equal(overflow.pageFits, true, "page has no horizontal overflow at " + width);
+      assert.equal(overflow.inside, true, "registration text and URLs stay inside the card at " + width);
+      console.log("PASS Operator guide registration row wraps inside the card at " + width + "px");
+    }, width);
+  }
 
   await withPage(async page => {
     const legacy = await page.evaluate(() => {
