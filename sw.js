@@ -1,7 +1,7 @@
 // Cache only complete static releases. Never cache receipt links, queries or uploads.
 const scope = self.registration.scope;
 const prefix = "jtf-shell:" + scope + ":";
-const version = prefix + "10-smart-receipt-staging-8";
+const version = prefix + "10-smart-receipt-staging-9";
 const assets = ["./","styles.css?v=10","companion.css?v=10","app.js?v=10",
   "receipt-parser.js?v=10","companion.js?v=10","i18n.js?v=10","operators-data.js?v=10","jsqr.js?v=10",
   "manifest.webmanifest","apple-touch-icon.png","favicon.ico","favicon.png","icon-192.png","icon-512.png"]

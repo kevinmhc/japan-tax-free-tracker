@@ -167,6 +167,7 @@ function serve(dir, pagesRedirect) {
     await page.click('[data-do="receipt-close"]');
     assert.equal(await page.locator("#q-preview").isHidden(), true);
     await page.click("#jc-quick section .jc-main");
+    if (await page.locator("#reg-guide-root").isVisible()) await page.click("#reg-guide-later");
     await page.waitForSelector(".purchase-card");
     let data = await stored();
     const removed = data.purchases.find(row => row.shop === "さくら店");
@@ -186,6 +187,7 @@ function serve(dir, pagesRedirect) {
     await page.fill("#q-amount", "11000");
     await page.fill("#q-date", "2026-12-02");
     await page.click("#jc-quick section .jc-main");
+    if (await page.locator("#reg-guide-root").isVisible()) await page.click("#reg-guide-later");
     await page.waitForSelector(".purchase-card");
     data = await stored();
     const kept = data.purchases.find(row => row.shop === "Photo Shop");
@@ -216,6 +218,7 @@ function serve(dir, pagesRedirect) {
     await page.fill("#q-amount", "2200");
     await page.fill("#q-date", "2026-12-03");
     await page.click("#jc-quick section .jc-main");
+    if (await page.locator("#reg-guide-root").isVisible()) await page.click("#reg-guide-later");
     await page.waitForSelector(".purchase-card");
     data = await stored();
     const previewOnly = data.purchases.find(row => row.shop === "Preview Only");
@@ -228,7 +231,7 @@ function serve(dir, pagesRedirect) {
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
-      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-8"));
+      const name = (await caches.keys()).find(key => key.endsWith(":10-smart-receipt-staging-9"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));

@@ -134,6 +134,7 @@ const labelled = [
     await page.click('[data-do="read"]');
     assert.match(await page.innerText("#q-trip option:checked"), /Tokyo|自動|Auto/);
     await page.click("#jc-quick section .jc-main");
+    if (await page.locator("#reg-guide-root").isVisible()) await page.click("#reg-guide-later");
     await page.waitForSelector(".purchase-card");
     const saved = await stored();
     assert.equal(saved.purchases.length, 1);
@@ -202,7 +203,7 @@ const labelled = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-8"));
+      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-9"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));

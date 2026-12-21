@@ -100,7 +100,8 @@ const SAMPLE = {
       assert.match(text, /2026/);
       assert.equal(await row.locator(".purchase-chevron").count(), 1);
       assert.equal(await row.locator(".status-pill, .est-badge, .purchase-more, .purchase-warn, .purchase-tax").count(), 0);
-      assert.equal(/待定|稅額|海關|登記|⋯/.test(text), false);
+      assert.equal(await row.locator(".purchase-reg").count(), 1);
+      assert.equal(/待定|稅額|海關|⋯/.test(text), false);
       assert.equal(await page.locator("#group-by").isVisible(), true);
       await page.locator('input[name="group-by"][value="operator"]').click();
       assert.ok(await page.locator(".purchase-group").count() >= 2);

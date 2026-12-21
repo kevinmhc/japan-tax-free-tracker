@@ -248,12 +248,39 @@
     return "card";
   }
 
+  function registrationStatusOf(p) {
+    if (!p) return "not_registered";
+    if (p.registrationStatus === "unsure" || p.registrationStatus === "registered" || p.registrationStatus === "not_registered") {
+      return p.registrationStatus;
+    }
+    if (p.registered || (p.status && p.status !== "not_registered")) return "registered";
+    return "not_registered";
+  }
+
+  function unknownProvider(p) {
+    if (!p) return true;
+    if (!p.operator || p.operator === "Other") return !p.operatorOther || p.operatorOther === "…";
+    return false;
+  }
+
   function needsRegistration(p) {
-    return !!(p && (p.status === "not_registered" || p.pendingRegistration === true));
+    if (!p) return false;
+    if (p.pendingRegistration === true) return true;
+    if (p.registrationStatus === "unsure") return true;
+    if (p.registrationExplicit) return p.registrationStatus === "not_registered";
+    return p.status === "not_registered";
   }
 
   function registeredForStatus(status) {
     return status !== "not_registered";
+  }
+
+  function registrationLabel(p) {
+    if (unknownProvider(p)) return t("reg.needCompany");
+    var reg = registrationStatusOf(p);
+    if (reg === "registered") return t("reg.registered");
+    if (reg === "unsure") return t("reg.unsure");
+    return t("reg.notRegistered");
   }
 
   function normalizePurchase(raw, strict) {
@@ -269,6 +296,13 @@
     var registered = !!raw.registered;
     var operatorDeadline = raw.operatorDeadline ? String(raw.operatorDeadline).trim() : "";
     var status = raw.status != null ? String(raw.status).trim() : "not_registered";
+    var registrationStatus = raw.registrationStatus != null ? String(raw.registrationStatus).trim() : "";
+    var registrationExplicit = registrationStatus === "not_registered" || registrationStatus === "registered" || registrationStatus === "unsure";
+    if (!registrationExplicit) {
+      registrationStatus = status === "not_registered" ? "not_registered" : (registered ? "registered" : "not_registered");
+    } else {
+      registered = registrationStatus === "registered";
+    }
     var notes = raw.notes != null ? String(raw.notes).trim() : "";
     var id = raw.id != null ? String(raw.id).trim() : "";
     var trip = raw.trip != null ? String(raw.trip).trim() : "";
@@ -302,6 +336,8 @@
       operator: operator,
       operatorOther: operator === "Other" ? operatorOther : "",
       registered: registered,
+      registrationStatus: registrationStatus,
+      registrationExplicit: registrationExplicit,
       operatorDeadline: operatorDeadline,
       status: status,
       notes: notes,
@@ -330,7 +366,12 @@
     }
     var status = copy.status != null ? String(copy.status).trim() : "not_registered";
     copy.status = status;
-    copy.registered = registeredForStatus(status);
+    if (copy.registrationStatus !== "unsure" && copy.registrationStatus !== "registered" && copy.registrationStatus !== "not_registered") {
+      copy.registrationStatus = status === "not_registered" ? "not_registered" : "registered";
+    }
+    if (status === "registered") copy.registrationStatus = "registered";
+    if (status === "not_registered" && copy.registrationStatus === "registered") copy.registrationStatus = "not_registered";
+    copy.registered = copy.registrationStatus === "registered";
     delete copy.actualRefundYen;
     return normalizePurchase(copy, true);
   }
@@ -1053,6 +1094,8 @@
     purchaseFromEditor: purchaseFromEditor,
     needsRegistration: needsRegistration,
     registeredForStatus: registeredForStatus,
+    registrationStatusOf: registrationStatusOf,
+    applyRegistrationStatus: applyRegistrationStatus,
     exportPayload: exportPayload,
     parseImport: parseImport,
     groupPurchases: groupPurchases,
@@ -1099,7 +1142,8 @@
     state, el, $, isEn, escapeHtml, cloneStore, commitStore, render, setTab, newId,
     openSheet, openScan, todayIso, computeTax, customsDeadline, daysUntil, formatYen,
     formatYenRange, estimateFor, estimateNotes, operatorsApi, statusLabel, needsRegistration,
-    normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator, syncEditorTax
+    normalizePurchase, updateEstimateBox, updateMinWarn, updateOperatorInfo, toggleOtherOperator, syncEditorTax,
+    applyRegistrationStatus, registrationStatusOf
   });
 
   function $(id) {
@@ -1501,7 +1545,9 @@
     return (
       '<article class="purchase-card" data-id="' + escapeHtml(p.id) + '" tabindex="0" role="button" aria-label="' + escapeHtml(p.shop + " " + formatYen(p.amount)) + '">' +
       '<div class="purchase-row-main"><h3>' + escapeHtml(p.shop) + "</h3>" +
-      '<p class="purchase-date">' + escapeHtml(formatDisplayDate(p.date)) + "</p></div>" +
+      '<p class="purchase-date">' + escapeHtml(formatDisplayDate(p.date)) +
+      ' · <span class="purchase-reg" data-reg="' + escapeHtml(unknownProvider(p) ? "need_company" : registrationStatusOf(p)) + '">' +
+      escapeHtml(registrationLabel(p)) + "</span></p></div>" +
       '<div class="purchase-amount">' + escapeHtml(formatYen(p.amount)) + "</div>" +
       '<svg class="purchase-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>' +
       "</article>"
@@ -1535,6 +1581,7 @@
     var photo = receiptPhoto(p.id);
     var rows = [];
     rows.push('<div class="purchase-detail-hero"><strong>' + escapeHtml(formatYen(p.amount)) + "</strong><span>" + escapeHtml(formatDisplayDate(p.date)) + (p.trip ? " · " + escapeHtml(p.trip) : "") + "</span></div>");
+    rows.push(registrationBlockHtml(p));
     rows.push('<p class="purchase-line"><span>' + escapeHtml(t("purchase.operator")) + "</span> " + escapeHtml(operatorDisplay(p)) + "</p>");
     rows.push('<p class="purchase-line"><span>' + escapeHtml(t("purchase.status")) + '</span> <span class="status-pill purchase-status">' + escapeHtml(statusLabel(p.status)) + "</span></p>");
     rows.push('<p class="purchase-line">' + escapeHtml(t("purchase.tax", { tax: formatYen(p.tax) })) + "</p>");
@@ -1548,6 +1595,76 @@
     if (p.notes) rows.push('<p class="purchase-line purchase-notes">' + escapeHtml(p.notes) + "</p>");
     if (photo) rows.push('<img class="purchase-photo" alt="' + escapeHtml(t("purchase.photo")) + '" src="' + escapeHtml(photo) + '">');
     return rows.join("");
+  }
+
+  function registrationGuideFor(p) {
+    var api = operatorsApi();
+    var name = unknownProvider(p) ? "Other" : (p.operator === "Other" ? (p.operatorOther || "Other") : p.operator);
+    if (api.registrationGuide) return api.registrationGuide(p.operator === "Don Quijote/PPIH" ? "Don Quijote/PPIH" : name);
+    return null;
+  }
+
+  function registrationDeadlineText(p) {
+    var api = operatorsApi();
+    var guide = registrationGuideFor(p);
+    var due = api.registrationDeadline ? api.registrationDeadline(p.date, unknownProvider(p) ? "" : p.operator) : "";
+    if (due) return formatDisplayDate(due);
+    if (guide && guide.deadlineText) return isEn() ? guide.deadlineText.en : guide.deadlineText.zh;
+    return t("reg.checkReceipt");
+  }
+
+  function registrationLinksHtml(p) {
+    var api = operatorsApi();
+    var guide = registrationGuideFor(p);
+    if (!guide || !guide.entryPoints) return "";
+    return guide.entryPoints.map(function (ep) {
+      var label = api.entryLabel ? api.entryLabel(ep.type, isEn()) : ep.type;
+      if (!ep.url) return '<p class="purchase-line"><span class="entry-type" data-entry="' + escapeHtml(ep.type) + '">' + escapeHtml(label) + "</span></p>";
+      return '<p class="purchase-line"><span class="entry-type" data-entry="' + escapeHtml(ep.type) + '">' + escapeHtml(label) +
+        '</span> <a class="reg-official-link" href="' + escapeHtml(ep.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(ep.url) + "</a></p>";
+    }).join("");
+  }
+
+  function registrationBlockHtml(p) {
+    var guide = registrationGuideFor(p);
+    var reg = registrationStatusOf(p);
+    var next = guide ? (isEn() ? guide.nextStep.en : guide.nextStep.zh) : t("reg.checkReceipt");
+    return (
+      '<section class="purchase-reg-block" data-reg="' + escapeHtml(reg) + '">' +
+      "<h3>" + escapeHtml(t("reg.title")) + "</h3>" +
+      '<p class="purchase-reg" data-reg="' + escapeHtml(unknownProvider(p) ? "need_company" : reg) + '">' + escapeHtml(registrationLabel(p)) + "</p>" +
+      '<div class="reg-status-row" role="group" aria-label="' + escapeHtml(t("reg.title")) + '">' +
+      '<button type="button" class="btn-chip' + (reg === "not_registered" ? " is-on" : "") + '" data-reg-set="not_registered">' + escapeHtml(t("reg.notRegistered")) + "</button>" +
+      '<button type="button" class="btn-chip' + (reg === "registered" ? " is-on" : "") + '" data-reg-set="registered">' + escapeHtml(t("reg.registered")) + "</button>" +
+      '<button type="button" class="btn-chip' + (reg === "unsure" ? " is-on" : "") + '" data-reg-set="unsure">' + escapeHtml(t("reg.unsure")) + "</button>" +
+      "</div>" +
+      '<p class="purchase-line">' + escapeHtml(t("reg.deadline")) + " · " + escapeHtml(registrationDeadlineText(p)) + "</p>" +
+      '<p class="purchase-line">' + escapeHtml(next) + "</p>" +
+      registrationLinksHtml(p) +
+      "</section>"
+    );
+  }
+
+  function applyRegistrationStatus(id, nextStatus) {
+    if (nextStatus !== "not_registered" && nextStatus !== "registered" && nextStatus !== "unsure") return;
+    var p = findPurchase(id);
+    if (!p) return;
+    var next = cloneStore(state.store);
+    next.purchases = next.purchases.map(function (row) {
+      if (row.id !== id) return row;
+      var copy = {};
+      var key;
+      for (key in row) if (Object.prototype.hasOwnProperty.call(row, key)) copy[key] = row[key];
+      copy.registrationStatus = nextStatus;
+      copy.registrationExplicit = true;
+      copy.registered = nextStatus === "registered";
+      if (copy.status === "not_registered" && nextStatus === "registered") copy.status = "registered";
+      if (copy.status === "registered" && nextStatus !== "registered") copy.status = "not_registered";
+      return copy;
+    });
+    if (!commitStore(next)) return;
+    render();
+    if ($("purchase-detail-root") && !$("purchase-detail-root").hidden) openPurchaseDetails(id);
   }
 
   function selectedOperatorName() {
@@ -1811,6 +1928,10 @@
       operatorOther: el.operatorOther.value,
       operatorDeadline: el.operatorDeadline.value,
       status: el.status.value,
+      registrationStatus: (function () {
+        var existing = state.editingId ? findPurchase(state.editingId) : null;
+        return existing ? registrationStatusOf(existing) : (el.status.value === "not_registered" ? "not_registered" : "registered");
+      })(),
       notes: el.notes.value,
       trip: companion.editorTrip(),
       scannedUrl: el.scannedUrl.value,
@@ -2279,6 +2400,11 @@
   }
 
   function onPurchaseDetailClick(ev) {
+    var regBtn = ev.target.closest("button[data-reg-set]");
+    if (regBtn && purchaseDetailId) {
+      applyRegistrationStatus(purchaseDetailId, regBtn.getAttribute("data-reg-set"));
+      return;
+    }
     var btn = ev.target.closest("button[data-action]");
     if (!btn || !purchaseDetailId) return;
     var id = purchaseDetailId;

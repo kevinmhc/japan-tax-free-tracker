@@ -162,11 +162,11 @@ I18N.setLang("zh");
 
 console.log("\n=== Operator comparison data ===\n");
 
-eq(OP.RESEARCHED_ON, "2026-12-01", "researched-on date is 1 Dec 2026");
+eq(OP.RESEARCHED_ON, "2026-12-21", "researched-on date is 21 Dec 2026");
 const requiredIds = [
   "j-taxrefund", "global-blue", "pie-vat", "jprefund", "gtf-planet",
   "tourego", "japanrefund", "wamazing", "intaxfree", "samurai-tax",
-  "ocean", "cash-japan", "glory"
+  "ocean", "donki", "cash-japan", "glory"
 ];
 const ids = OP.OPERATORS_COMPARISON.map((o) => o.id);
 requiredIds.forEach((id) => {

@@ -585,6 +585,35 @@ button { cursor: pointer; }
   color: var(--secondary);
 }
 
+.purchase-reg {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.purchase-reg-block {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+}
+.purchase-reg-block h3 { margin: 0 0 8px; font-size: 15px; }
+.reg-status-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.btn-chip {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--fill-strong);
+  color: inherit;
+}
+.btn-chip.is-on { border-color: var(--accent); color: var(--accent); }
+.entry-type { font-size: 12px; color: var(--secondary); }
+.q-reg { display: grid; gap: 6px; margin: 10px 0 6px; }
+.q-reg-guide { font-size: 13px; color: var(--secondary); margin: 0 0 10px; }
+.q-reg-guide p { margin: 4px 0; }
+.jc-task { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--separator); }
+.jc-task-actions { display: flex; flex-direction: column; gap: 6px; }
+.jc-reg-summary { margin: 8px 0 0; color: var(--secondary); font-size: 13px; }
+
 .purchase-chevron {
   color: var(--tertiary);
   flex: none;

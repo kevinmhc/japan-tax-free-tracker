@@ -35,6 +35,7 @@ const assert=require("node:assert/strict");
     assert.match(await p.innerText("#q-trip option:checked"),/東京/);
     await snap("auto-trip");
     await p.click("#jc-quick section .jc-main");
+    if (await p.locator("#reg-guide-root").isVisible()) await p.click("#reg-guide-later");
     assert.equal((await stored()).purchases[0].trip,"東京賞櫻");
     assert.equal(await p.locator(".purchase-card").count(),1);
     await p.click("#tab-quick");

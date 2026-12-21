@@ -40,7 +40,55 @@
     const {state,el,$,isEn,escapeHtml:e,cloneStore,commitStore,render,setTab,newId,
       openSheet,openScan,todayIso,computeTax,customsDeadline,daysUntil,formatYen:yen,
       formatYenRange:range,estimateFor,estimateNotes,operatorsApi,statusLabel,needsRegistration,
-      normalizePurchase,updateEstimateBox,updateMinWarn,updateOperatorInfo,toggleOtherOperator,syncEditorTax} = api;
+      normalizePurchase,updateEstimateBox,updateMinWarn,updateOperatorInfo,toggleOtherOperator,syncEditorTax,
+      applyRegistrationStatus,registrationStatusOf} = api;
+    const regOf = p => registrationStatusOf ? registrationStatusOf(p) : (p.registrationStatus || (p.registered || p.status!=="not_registered" ? "registered" : "not_registered"));
+    const unknownOp = p => !p.operator || p.operator==="Other" && (!p.operatorOther || p.operatorOther==="…");
+    function guideFor(name) {
+      const apiOp = operatorsApi();
+      return apiOp.registrationGuide ? apiOp.registrationGuide(name || "Other") : null;
+    }
+    function guideHtml(name, date) {
+      const g = guideFor(name);
+      if(!g) return "";
+      const apiOp = operatorsApi();
+      const due = apiOp.registrationDeadline ? apiOp.registrationDeadline(date, name==="Other"?"":name) : "";
+      const req = {
+        required:l("需要登記","Registration required"),
+        optional_or_conditional:l("視情況而定","Optional or conditional"),
+        unverified:l("未確認","Unverified"),
+        not_required:l("唔使另外網上登記","No separate online registration")
+      }[g.requirement] || g.requirement;
+      const deadline = due || (isEn()?g.deadlineText.en:g.deadlineText.zh);
+      const links = (g.entryPoints||[]).map(ep=>{
+        const label = apiOp.entryLabel ? apiOp.entryLabel(ep.type, isEn()) : ep.type;
+        if(!ep.url) return `<p class="reg-entry"><span class="entry-type" data-entry="${e(ep.type)}">${e(label)}</span></p>`;
+        return `<p class="reg-entry"><span class="entry-type" data-entry="${e(ep.type)}">${e(label)}</span> <a class="reg-official-link" href="${e(ep.url)}" target="_blank" rel="noopener noreferrer">${e(ep.url)}</a></p>`;
+      }).join("");
+      return `<p class="reg-badge" data-requirement="${e(g.requirement)}">${e(req)}</p>
+        <p>${l("登記期限","Registration deadline")} · ${e(deadline)}</p>
+        <p>${e(isEn()?g.nextStep.en:g.nextStep.zh)}</p>${links}`;
+    }
+    let guidePurchaseId = "";
+    function closeRegGuide() {
+      const rootEl=$("reg-guide-root");
+      if(rootEl) rootEl.hidden=true;
+      guidePurchaseId="";
+    }
+    function showRegGuide(p) {
+      const rootEl=$("reg-guide-root"), body=$("reg-guide-body");
+      if(!rootEl || !body || !p) return;
+      guidePurchaseId=p.id;
+      const name = unknownOp(p) ? "" : (p.operator==="Other"?p.operatorOther:p.operator);
+      $("reg-guide-title").textContent = name || l("未知退稅公司","Unknown provider");
+      body.innerHTML = `<p>${e(p.shop)}</p>` + guideHtml(name || "Other", p.date);
+      if($("reg-guide-mark")) $("reg-guide-mark").textContent=l("標記為已登記","Mark as registered");
+      if($("reg-guide-later")) $("reg-guide-later").textContent=l("稍後提醒我","Remind me later");
+      rootEl.hidden=false;
+    }
+    function shouldGuide(p) {
+      return unknownOp(p) || regOf(p)==="not_registered" || regOf(p)==="unsure";
+    }
     const l = (z,en) => isEn()?en:z;
     const checks = () => state.store.checks || {};
     const active = () => typeof checks()[ACTIVE] === "string" ? checks()[ACTIVE] : "";
@@ -263,7 +311,37 @@
       const actions=list.map((p,i)=>({p,i,w:risks(p)})).filter(x=>x.w.length);
       const shops=new Map();
       list.forEach(p=>shops.set(p.shop,(shops.get(p.shop)||0)+p.amount));
-      return `<section class="jc-hero"><span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
+      const outstanding=list.filter(p=>p.status!=="refund_received" && (regOf(p)==="not_registered" || regOf(p)==="unsure"));
+      const unknown=list.filter(p=>unknownOp(p) || receipt(checks(),p.id).draft);
+      const dueSoon=list.filter(p=>{
+        if(p.status==="refund_received") return false;
+        const customs=daysUntil(customsDeadline(p.date));
+        const regDue=p.operatorDeadline && (regOf(p)==="not_registered" || regOf(p)==="unsure") ? daysUntil(p.operatorDeadline) : null;
+        return (customs<=14) || (regDue!=null && regDue<=14);
+      });
+      const doneReg=list.filter(p=>regOf(p)==="registered").length;
+      const taskCard=(p,i,label,actions)=>`<div class="jc-task" data-task="${e(p.id)}"><div><b>${e(p.shop)}</b><small>${e(label)}</small></div><div class="jc-task-actions">${actions}</div></div>`;
+      const tasks = (outstanding.length||unknown.length||dueSoon.length) ?
+        panel(l("待辦","To do"),
+          outstanding.map(p=>{
+            const i=list.indexOf(p);
+            return taskCard(p,i,regOf(p)==="unsure"?l("不確定","Unsure"):l("尚未登記","Not registered"),
+              btn("reg-guide:"+i,l("登記指引","Registration guide"))+btn("reg-mark:"+i,l("標記為已登記","Mark as registered")));
+          }).join("")+
+          unknown.map(p=>{
+            const i=list.indexOf(p);
+            return taskCard(p,i,l("待補公司","Add company"), btn("reg-company:"+i,l("補退稅公司","Set refund company")));
+          }).join("")+
+          dueSoon.map(p=>{
+            const i=list.indexOf(p);
+            const bits=[];
+            if(p.operatorDeadline && daysUntil(p.operatorDeadline)<=14) bits.push((daysUntil(p.operatorDeadline)<0?l("已過登記期限","Registration overdue"):l("登記期限將近","Registration due"))+" · "+p.operatorDeadline);
+            if(daysUntil(customsDeadline(p.date))<=14) bits.push((daysUntil(customsDeadline(p.date))<0?l("已過海關期限","Customs overdue"):l("海關期限將近","Customs due"))+" · "+customsDeadline(p.date));
+            return taskCard(p,i,bits.join(" · "), btn("reg-guide:"+i,l("查看","Open")));
+          }).join("")+
+          `<p class="jc-reg-summary">${l("已登記","Registered")} ${doneReg}/${list.length}</p>`
+        ) : (list.length?panel(l("待辦","To do"),`<p class="jc-reg-summary">${l("已登記","Registered")} ${doneReg}/${list.length}</p>`):"");
+      return tasks+`<section class="jc-hero"><span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
         <h2>${l("預計退款","Estimated refunds")}</h2><strong>${summary(list)}</strong>
         <div class="jc-grid"><div>${l("總消費","Spent")}<b>${yen(spent)}</b></div><div>${l("確認實收","Received")} · ${actual.length}/${list.length}<b>${actual.length?yen(actual.reduce((a,p)=>a+p.receivedYen,0)):"—"}</b></div></div></section>
         <div class="jc-grid">${btn("quick",l("＋ 快速記錄","＋ Quick add"),"jc-main")}${btn("calculator",l("計實付價","True price"))}</div>`+
@@ -436,6 +514,7 @@
         shop:val("q-shop"), amount:val("q-amount"), tax:$("q-tax")?val("q-tax"):"",
         rate:$("q-rate")?val("q-rate"):"10%", eight:$("q-eight")?val("q-eight"):"", taxManual,
         date:val("q-date"), trip:$("q-trip")?val("q-trip"):"", operator:$("q-operator")?val("q-operator"):"",
+        reg:$("q-reg")?val("q-reg"):"not_registered",
         newTripName:$("q-new-trip-name")?val("q-new-trip-name"):"", newTripStart:$("q-new-trip-start")?$("q-new-trip-start").value:"", newTripEnd:$("q-new-trip-end")?$("q-new-trip-end").value:"",
         other:$("q-other")?val("q-other"):"", text:$("q-text")?$("q-text").value:"",
         toolsOpen:!!$("q-tools")?.open, receiptOpen:!!$("q-receipt-root") && !$("q-receipt-root").hidden,
@@ -447,6 +526,7 @@
       if(!quickDraft || !$("q-shop")) {
         showPhoto();
         paintReview(lastParsed);
+        paintQuickGuide();
         return;
       }
       applyingReceipt=true;
@@ -462,6 +542,8 @@
       if($("q-new-trip-end")) $("q-new-trip-end").value=quickDraft.newTripEnd||"";
       syncQuickNewTrip();
       if($("q-operator")) $("q-operator").value=quickDraft.operator;
+      if($("q-reg") && quickDraft.reg) $("q-reg").value=quickDraft.reg;
+      paintQuickGuide();
       if($("q-other")) {
         $("q-other").value=quickDraft.other;
         $("q-other").hidden=quickDraft.operator!=="Other";
@@ -630,6 +712,14 @@
         </select>
       </label>
       <input id="q-other" hidden maxlength="80" autocomplete="off" aria-label="${l("其他公司名稱","Company name")}" placeholder="${l("收據上嘅公司名稱","Company on receipt")}">
+      <label class="q-reg"><span>${l("登記狀態","Registration status")}</span>
+        <select id="q-reg">
+          <option value="not_registered">${l("尚未登記","Not registered")}</option>
+          <option value="registered">${l("已登記","Registered")}</option>
+          <option value="unsure">${l("不確定","Unsure")}</option>
+        </select>
+      </label>
+      <div id="q-reg-guide" class="q-reg-guide"></div>
       <div id="q-warn" class="q-warn" hidden></div>
       <button class="jc-main">${l("儲存","Save")}</button>
       </section>
@@ -778,7 +868,8 @@
       }
       const date=val("q-date"),operatorDeadline=operatorsApi().registrationDeadline(date,operator==="Other"?"":operator);
       const split=currentSplit();
-      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date,trip,operator:operator||"Other",operatorOther:operator?operatorOther:"…",operatorDeadline,status:"not_registered",gross8:split?.gross8,gross10:split?.gross10},true);
+      const registrationStatus=["registered","unsure","not_registered"].includes(val("q-reg"))?val("q-reg"):"not_registered";
+      const p=normalizePurchase({id:newId(),shop,amount,tax,notes:priceNote(),date,trip,operator:operator||"Other",operatorOther:operator?operatorOther:"…",operatorDeadline,status:registrationStatus==="registered"?"registered":"not_registered",registrationStatus,registered:registrationStatus==="registered",gross8:split?.gross8,gross10:split?.gross10},true);
       if(!p) return alert(l("請核對資料","Check details"));
       if(state.store.purchases.some(r=>r.shop===shop&&r.date===p.date&&r.amount===amount) &&
         !confirm(l("已有相同店舖、日期及金額，仍然加入？","Same shop, date and price. Add anyway?"))) return;
@@ -795,7 +886,15 @@
         render();
         skipQuickCapture=false;
         setTab("purchases");
+        if(shouldGuide(p)) showRegGuide(p);
       }
+    }
+    function paintQuickGuide() {
+      const box=$("q-reg-guide");
+      if(!box) return;
+      const operator=val("q-operator");
+      const name=!operator || operator==="Other" ? "Other" : operator;
+      box.innerHTML=guideHtml(name, val("q-date")||todayIso());
     }
     function inbox(list) {
       const outstanding=list.filter(p=>p.status!=="refund_received" && !receipt(checks(),p.id).failed);
@@ -991,8 +1090,15 @@
         if(f.id==="jc-quick") add(false,!!ev.submitter?.closest("#q-calc"));
         if(f.hasAttribute("data-refund")) reconcile(+f.dataset.refund);
       });
+      if($("reg-guide-mark")?.addEventListener) $("reg-guide-mark").addEventListener("click",()=>{
+        if(guidePurchaseId && applyRegistrationStatus) applyRegistrationStatus(guidePurchaseId,"registered");
+        closeRegGuide();
+      });
+      if($("reg-guide-later")?.addEventListener) $("reg-guide-later").addEventListener("click",closeRegGuide);
+      if($("reg-guide-backdrop")?.addEventListener) $("reg-guide-backdrop").addEventListener("click",closeRegGuide);
       document.addEventListener("change",ev=>{
-        if(ev.target.id==="q-operator") $("q-other").hidden=ev.target.value!=="Other";
+        if(ev.target.id==="q-operator") { $("q-other").hidden=ev.target.value!=="Other"; paintQuickGuide(); }
+        if(ev.target.id==="q-reg" || ev.target.id==="q-date") paintQuickGuide();
         if(ev.target.id==="q-trip") {
           quickManualTrip=String(ev.target.value).startsWith(":")||ev.target.value===NEW_TRIP_QUICK;
           syncQuickNewTrip();
@@ -1069,6 +1175,9 @@
         }
         if(a==="edit") edit(p);
         if(a==="customs") confirmCustoms(+k);
+        if(a==="reg-guide") { showRegGuide(p); return; }
+        if(a==="reg-mark") { if(applyRegistrationStatus) applyRegistrationStatus(p.id,"registered"); return; }
+        if(a==="reg-company") { edit(p); return; }
         if(a==="review") {
           if(receipt(checks(),p.id).draft && p.status!=="refund_received") edit(p);
           else if(!done(p) && !needsRegistration(p)) {

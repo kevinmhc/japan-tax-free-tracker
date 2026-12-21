@@ -103,6 +103,7 @@ const SAMPLE = {
       await page.fill("#q-new-trip-end", "2026-12-22");
       await page.fill("#q-date", "2026-12-20");
       await page.click("#jc-quick section .jc-main");
+      if (await page.locator("#reg-guide-root").isVisible()) await page.click("#reg-guide-later");
       await page.waitForSelector(".purchase-card");
       const afterQuick = await stored(page);
       assert.equal(afterQuick.purchases.find(p => p.shop === "Quick Trip Shop").trip, "Kyoto");
