@@ -21,7 +21,9 @@ const fs=require('node:fs');
  await p.click('#tab-quick');
  for(const [shop,date] of [['Kyoto Station','2026-12-01'],['MUJI','2026-12-02']]){
  await p.fill('#q-shop',shop);await p.fill('#q-amount','11000');await p.fill('#q-date',date);
- await p.click('#jc-quick section .jc-main');await p.click('#tab-quick');
+ await p.click('#jc-quick section .jc-main');
+ if (await p.locator("#reg-guide-root").isVisible()) await p.click("#reg-guide-later");
+ await p.click('#tab-quick');
  }
  for(const tab of ['home','quick','purchases','checklist','inbox','operators','settings']){
  await p.click(tab==='settings'?'#btn-settings':'#tab-'+tab,{timeout:3000});

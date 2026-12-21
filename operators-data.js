@@ -5,9 +5,9 @@
 (function (global) {
   "use strict";
 
-  var RESEARCHED_ON = "2026-12-01";
-  var RESEARCHED_ON_LABEL_ZH = "2026年12月1日（東京時間）";
-  var RESEARCHED_ON_LABEL_EN = "1 Dec 2026, Asia/Tokyo";
+  var RESEARCHED_ON = "2026-12-21";
+  var RESEARCHED_ON_LABEL_ZH = "2026年12月21日（東京時間）";
+  var RESEARCHED_ON_LABEL_EN = "21 Dec 2026, Asia/Tokyo";
 
   var SRC = {
     official: { zh: "官方", en: "Official" },
@@ -80,8 +80,8 @@
         "operator"
       ),
       stores: field(
-        "UNIQLO、松本清（店舖官方確認）。其他名單上嘅店，以及 Don Quijote／BIC 係唔係 J&J，未確認。",
-        "UNIQLO and Matsumoto Kiyoshi (store-confirmed). Other listed shops, and Don Quijote / BIC as J&J, are unconfirmed.",
+        "UNIQLO、松本清（店舖官方確認）。Don Quijote／PPIH 官方指定退稅服務為 J-TaxRefund。",
+        "UNIQLO and Matsumoto Kiyoshi (store-confirmed). Don Quijote / PPIH officially names J-TaxRefund as its refund service.",
         "store"
       ),
       sources: [
@@ -720,6 +720,28 @@
       ]
     },
     {
+      id: "donki",
+      kind: "operator",
+      name: "Don Quijote / PPIH",
+      nameZh: "Don Quijote／PPIH",
+      company: "J-TaxRefund",
+      searchText: "Don Quijote PPIH 驚安 ドンキ J-TaxRefund",
+      account: field("要。官方指定 J-TaxRefund，用 j-taxrefund.com 登記退款方式。", "Required. The official refund service is J-TaxRefund; register the refund method on j-taxrefund.com.", "store", { value: "yes" }),
+      cash: field("可以，機場現金仍可能有網絡費。", "Yes; airport cash may still carry a network fee.", "store", { value: "yes" }),
+      feeGeneral: field("PPIH 本身唔收退稅手續費。", "PPIH charges no refund fee of its own.", "store"),
+      feeCard: field("以 J-TaxRefund 登記畫面為準。", "Check the J-TaxRefund registration screen.", "operator"),
+      feeCash: field("機場現金網絡費未由 PPIH 劃一公布。", "Airport cash network fees are not published as a single PPIH rate.", "store"),
+      cvv: field("未確認。", "Unconfirmed.", "operator"),
+      methods: field("跟 J-TaxRefund 已登記退款方式。", "Follow the refund method registered with J-TaxRefund.", "store"),
+      deadline: field("購買日起計 180 日內登記退款方式。", "Register the refund method within 180 days of the purchase date.", "store"),
+      stores: field("Don Quijote、驚安之殿堂及 PPIH 集團店舖。", "Don Quijote and PPIH group stores.", "store"),
+      sources: [
+        { label: "Don Quijote J-Tax Refund", url: "https://www.donki.com/en/j-tax-refund/", type: "store" },
+        { label: "PPIH contact", url: "https://www.ppihgroup.com/qrcode/contact_us/", type: "store" },
+        { label: "J-TaxRefund", url: "https://j-taxrefund.com/", type: "operator" }
+      ]
+    },
+    {
       id: "cash-japan",
       kind: "network",
       name: "Cash Japan",
@@ -949,6 +971,7 @@
       purchaseName: "J-TaxRefund",
       domains: ["j-taxrefund.com", "j-taxfree.jp"],
       registerUrl: "https://j-taxrefund.com/",
+      registrationPortal: "https://j-taxrefund.com/",
       deadline: { kind: "from_day_after_purchase", days: 180 },
       cashNetworks: ["cash-japan", "glory"],
       cashSupported: "yes",
@@ -966,7 +989,7 @@
     "global-blue": {
       purchaseName: "Global Blue",
       domains: ["globalblue.com"],
-      registerUrl: "https://www.globalblue.com/customer-services",
+      registerUrl: "",
       deadline: null,
       cashNetworks: ["cash-japan"],
       cashSupported: "yes",
@@ -985,7 +1008,8 @@
     "pie-vat": {
       purchaseName: "PIE VAT",
       domains: ["pievat.com", "help.pievat.com"],
-      registerUrl: "https://pievat.com/tourists/japan",
+      registerUrl: "https://app.pievat.com/users/sign_up",
+      registrationPortal: "https://app.pievat.com/users/sign_up",
       deadline: { kind: "on_purchase_date" },
       cashNetworks: [],
       cashSupported: "no",
@@ -1005,6 +1029,7 @@
       purchaseName: "JPrefund",
       domains: ["jprefund.com", "jprefund.jp"],
       registerUrl: "https://jprefund.com/",
+      registrationPortal: "https://jprefund.com/",
       deadline: { kind: "from_purchase", days: 200 },
       cashNetworks: ["cash-japan", "glory"],
       cashSupported: "yes",
@@ -1052,6 +1077,7 @@
       purchaseName: "JapanRefund",
       domains: ["refund.jptaxfree.net"],
       registerUrl: "https://refund.jptaxfree.net/",
+      registrationPortal: "https://refund.jptaxfree.net/",
       deadline: null,
       cashNetworks: [],
       cashSupported: "unconfirmed",
@@ -1118,7 +1144,8 @@
     "ocean": {
       purchaseName: "Ocean",
       domains: ["ocean.inc", "app.ocean.inc", "service.ocean.inc", "support.ocean.inc"],
-      registerUrl: "https://support.ocean.inc/hc/en-us/articles/5764433437470-How-do-I-create-an-Ocean-account",
+      registerUrl: "https://app.ocean.inc/",
+      registrationPortal: "https://app.ocean.inc/",
       deadline: null,
       cashNetworks: [],
       cashSupported: "no",
@@ -1131,6 +1158,23 @@
         rateMax: 0.03,
         labelZh: "處理費約未稅價 1%–3%，另加第三方提領費（比率未寫明，估唔到）。",
         labelEn: "Processing fee about 1%–3% of pre-tax, plus a third-party withdrawal fee (rate not stated, not estimated)."
+      }
+    },
+    "donki": {
+      purchaseName: "Don Quijote/PPIH",
+      domains: [],
+      registerUrl: "https://j-taxrefund.com/",
+      registrationPortal: "https://j-taxrefund.com/",
+      deadline: { kind: "from_purchase", days: 180 },
+      cashNetworks: [],
+      cashSupported: "unconfirmed",
+      chips: { account: { zh: "要登記", en: "Registration required" }, cash: { zh: "得", en: "Yes" }, cardFee: { zh: "PPIH 唔收", en: "PPIH charges none" }, cashFee: { zh: "網絡費未確認", en: "Network fee unconfirmed" }, cvv: { zh: "未確認", en: "Unconfirmed" } },
+      fees: {
+        known: true,
+        model: "none",
+        rate: 0,
+        labelZh: "PPIH 本身唔收退稅手續費。官方退稅服務為 J-TaxRefund。",
+        labelEn: "PPIH charges no refund fee of its own. The official refund service is J-TaxRefund."
       }
     },
     "cash-japan": {
@@ -1160,7 +1204,8 @@
     "Don Quijote/PPIH": {
       purchaseName: "Don Quijote/PPIH",
       domains: [],
-      registerUrl: "https://www.ppihgroup.com/qrcode/contact_us/",
+      registerUrl: "https://j-taxrefund.com/",
+      registrationPortal: "https://j-taxrefund.com/",
       deadline: { kind: "from_purchase", days: 180 },
       cashNetworks: [],
       cashSupported: "unconfirmed",
@@ -1257,6 +1302,146 @@
   function shopMatchesOverride(shop, override) {
     if (!shop || !override || !override.match) return false;
     return String(shop).toLowerCase().indexOf(String(override.match).toLowerCase()) !== -1;
+  }
+
+  var ENTRY_LABELS = {
+    registration_portal: { zh: "官方登記入口", en: "Official registration portal" },
+    transaction_qr: { zh: "收據交易 QR", en: "Transaction-specific receipt QR" },
+    info_page: { zh: "官方說明", en: "Official info guide" },
+    app_store: { zh: "App Store", en: "App Store" },
+    support_page: { zh: "官方支援", en: "Official support" },
+    store_counter: { zh: "店舖櫃位", en: "Store counter" }
+  };
+
+  function guide(requirement, entryPoints, deadlineZh, deadlineEn, confirmZh, confirmEn, collectZh, collectEn, supportZh, supportEn, nextZh, nextEn) {
+    return {
+      requirement: requirement,
+      entryPoints: entryPoints,
+      deadlineText: { zh: deadlineZh, en: deadlineEn },
+      confirmation: { zh: confirmZh, en: confirmEn },
+      collection: { zh: collectZh, en: collectEn },
+      support: { zh: supportZh, en: supportEn },
+      nextStep: { zh: nextZh, en: nextEn },
+      verifiedOn: "2026-12-21"
+    };
+  }
+
+  var REGISTRATION_GUIDES = {
+    "J-TaxRefund": guide("required",
+      [{ type: "registration_portal", url: "https://j-taxrefund.com/" }, { type: "registration_portal", url: "https://j-taxrefund.com/welcome" }, { type: "transaction_qr" }, { type: "info_page", url: "https://j-taxfree.jp/service/j-taxrefund/" }],
+      "購買翌日計起 180 日內完成開戶、護照核對同退款方式。", "Within 180 days starting from the day after purchase: account, passport ID verification, and refund method.",
+      "主畫面顯示未完成事項或退稅狀態；退稅紀錄列出每筆購物。", "Home shows incomplete tasks or refund status; tax-free history lists each purchase.",
+      "過海關後自動轉入已登記方式，或喺支援嘅機場取現金。", "After customs clearance, automatic transfer to the registered method, or airport cash where supported.",
+      "j-taxrefund.com 選單 → Contact Us（要國籍同護照號碼，每 24 小時一次）。", "Menu → Contact Us inside j-taxrefund.com (nationality and passport number, 1 inquiry per 24 hours).",
+      "用官方登記入口或收據 QR 完成開戶、護照核對同退款方式。", "Use the official portal or receipt QR to finish account, passport check, and refund method."),
+    "Global Blue": guide("optional_or_conditional",
+      [{ type: "transaction_qr" }, { type: "store_counter" }, { type: "app_store" }, { type: "support_page", url: "https://cs.globalblue.com/s/?language=en_US" }, { type: "info_page", url: "https://www.globalblue.com/en/shoppers/how-to-shop-tax-free/destinations/japan" }],
+      "未有官方公布嘅出發前登記期限。申領由海關確認起計 3 個月有效；如果出發後 3 星期仍未指定或喺 Global Blue 櫃位申領，會寄虛擬預付卡去購物時留低嘅電郵。", "No pre-departure registration deadline published. Claim valid 3 months from customs validation; if nothing is designated or claimed at a Global Blue counter by 3 weeks after departure, a virtual prepaid card is sent to the email given at purchase.",
+      "店舖或 Global Blue App／MCC 儲存付款資料；可用 Global Blue tracking 追蹤。", "Payment details saved in store or the Global Blue App / MCC; track via Global Blue tracking.",
+      "方法可能喺店舖揀；否則當機場現金處理。", "The method may be chosen at the store; otherwise it is treated as airport cash.",
+      "https://cs.globalblue.com/s/?language=en_US（文件編號、聊天）。", "https://cs.globalblue.com/s/?language=en_US (Doc ID, chat).",
+      "如果店舖未揀退款方法，出發前用收據 QR、Global Blue App 或櫃位確認。", "If the store did not choose a method, confirm it before departure with the receipt QR, Global Blue App, or a counter."),
+    "PIE VAT": guide("required",
+      [{ type: "app_store", url: "https://apps.apple.com/us/app/id1438421140" }, { type: "registration_portal", url: "https://app.pievat.com/users/sign_up" }, { type: "transaction_qr" }, { type: "info_page", url: "https://pievat.com/tourists/japan" }, { type: "info_page", url: "https://help.pievat.com/en/collections/11755806-tax-free-shopping-in-japan" }],
+      "購買當日，喺店舖或退稅櫃位完成。", "Same day as purchase, at the store or tax-free counter.",
+      "PIE VAT App 追蹤申請狀態；批准後退稅會出現喺 App。", "Application status is tracked in the PIE VAT app; the refund appears in the app after approval.",
+      "海關確認後，可喺 App 提領到卡／銀行／PayPal／WeChat，18 個月內（一般約 15 個工作天；2026年11月17日有延遲通知）。", "After customs verification, withdraw in the app to card, bank, PayPal, or WeChat within 18 months (normally about 15 business days; delay notice posted 17 Nov 2026).",
+      "App 內網上聊天；support@piesystems.io。", "In-app online chat; support@piesystems.io.",
+      "購買當日用 App、官方登記入口或收據 QR 完成登記。網頁後備要用 6 位申領碼。", "Register on the purchase day with the app, official portal, or receipt QR. The web fallback uses a 6-digit claim code."),
+    "JPrefund": guide("required",
+      [{ type: "registration_portal", url: "https://jprefund.com/" }, { type: "transaction_qr" }],
+      "購買日起計 200 日內（回國後仍可網上辦理）。", "Within 200 days of the purchase date (possible online even after returning home).",
+      "購物紀錄顯示「Refund request received. Processing is underway」；如果提示完成身份核對，即係未完成。", "Purchase record shows “Refund request received. Processing is underway”; prompts such as “Complete your identity verification” mean incomplete.",
+      "以 JPrefund 公布嘅退款流程為準。", "Follow the refund flow published by JPrefund.",
+      "jprefund.com 查詢表格（電郵回覆）。", "Inquiry form on jprefund.com (email reply).",
+      "用官方登記入口或收據 QR 提交退稅申請並完成身份核對。", "Use the official portal or receipt QR to submit the refund request and finish identity verification."),
+    "GTF-Planet": guide("required",
+      [{ type: "transaction_qr", url: "https://jpsmart.gtfetrs.com/en" }, { type: "info_page", url: "https://gtf-planet.co.jp/en/faq/customer/" }],
+      "海關綠色結果翌日計起 6 個月內揀退款方式（海關之後）。", "Refund method must be selected within 6 months counting from the day after the Green customs result (post-customs).",
+      "輸入護照資料後，退稅網站會顯示購物紀錄。如果冇紀錄，海關前電郵 refund@global-taxfree.jp 並附收據相片。", "Purchase history is visible on the refund website after entering passport info. If missing, email refund@global-taxfree.jp with a receipt photo before customs.",
+      "以 GTF 網站顯示為準。", "Follow what the GTF refund website shows.",
+      "info@global-taxfree.jp、refund@global-taxfree.jp、support@global-taxfree.jp。", "info@global-taxfree.jp, refund@global-taxfree.jp, support@global-taxfree.jp.",
+      "用收據交易 QR 開啟退稅網站，海關綠色結果後揀退款方式。", "Open the refund site from the transaction receipt QR and choose a refund method after the Green customs result."),
+    "Tourego": guide("unverified",
+      [{ type: "info_page", url: "https://www.tourego.com/en" }, { type: "info_page", url: "https://getarrivo.co/ja" }],
+      "未有官方公布 — 請查收據。", "Not officially published — check receipt.",
+      "未確認 — 請查收據或店舖指示。", "Unverified — check receipt or shop instructions.",
+      "未確認 — 請查收據或店舖指示。", "Unverified — check receipt or shop instructions.",
+      "(050) 1732-3521（Tourego／Arrivo）。", "(050) 1732-3521 (Tourego/Arrivo).",
+      "請查收據同官方說明，唔好假設登記步驟。", "Check the receipt and official info pages; do not assume a registration procedure."),
+    "JapanRefund": guide("required",
+      [{ type: "registration_portal", url: "https://refund.jptaxfree.net/" }, { type: "transaction_qr" }, { type: "info_page", url: "https://refund.jptaxfree.net/tax-free-guide" }],
+      "未有官方公布 — 請查收據。", "Not officially published — check receipt.",
+      "控制台顯示每張收據同「Your refund method has been registered.」，並註明出發時仍要海關確認。", "Dashboard shows each receipt and “Your refund method has been registered.” Customs confirmation at departure is still required.",
+      "以 JapanRefund 控制台為準。", "Follow the JapanRefund dashboard.",
+      "App 內支援。", "In-app support.",
+      "用官方登記入口或收據 QR 登記退款方式，出發時仍要海關確認。", "Register the refund method on the official portal or receipt QR; customs confirmation at departure is still required."),
+    "WAmazing": guide("required",
+      [{ type: "transaction_qr" }, { type: "info_page", url: "https://www.wamazing.com/kaimono/support" }, { type: "info_page", url: "https://www.wamazing.com/kaimono/tax-free-guide" }],
+      "未有官方公布 — 請查收據。", "Not officially published — check receipt.",
+      "訂單詳情或退稅手續畫面會顯示退款去向。", "Refund destination is shown on order details or the refund procedure screen.",
+      "以 WAmazing 畫面為準。", "Follow the WAmazing screens.",
+      "WAmazing 網站聊天或查詢表格（日本時間 10:00–19:00）。", "Chat or inquiry form on the WAmazing site (10:00–19:00 JST).",
+      "用收據交易 QR 完成退稅手續，並核對退款去向。", "Complete the refund procedure from the transaction receipt QR and confirm the refund destination."),
+    "InTaxFree": guide("unverified",
+      [{ type: "info_page", url: "https://intapay-payment.intasect.com/intaxfree-refund" }],
+      "未有官方公布 — 請查收據。", "Not officially published — check receipt.",
+      "未確認 — 請查收據或店舖指示。", "Unverified — check receipt or shop instructions.",
+      "未確認 — 請查收據或店舖指示。", "Unverified — check receipt or shop instructions.",
+      "https://intapay-payment.intasect.com/contact，電話 03-3233-3524（平日 9:00–18:00 JST）。", "https://intapay-payment.intasect.com/contact, phone 03-3233-3524 (weekdays 9:00–18:00 JST).",
+      "請查收據同官方說明。", "Check the receipt and the official info page."),
+    "SAMURAI TAX": guide("required",
+      [{ type: "transaction_qr" }, { type: "info_page", url: "https://samurai-tax.com/tourist" }, { type: "info_page", url: "https://samurai-tax.com/refund" }],
+      "未有官方公布 — 請查收據。旅客頁寫店舖申請後用 App／電郵登記；商戶頁寫海關後先收到電郵。", "Not officially published — check receipt. The tourist page says register after the store application via app or email; the merchant page says email arrives after customs.",
+      "喺 SAMURAI TAX Mobile 追蹤。", "Track in SAMURAI TAX Mobile.",
+      "以 SAMURAI TAX Mobile 為準。", "Follow SAMURAI TAX Mobile.",
+      "https://samurai-tax.com/tourist/contact。", "https://samurai-tax.com/tourist/contact.",
+      "用收據交易 QR 或 SAMURAI TAX Mobile 跟進，並以收據為準。", "Follow up with the receipt QR or SAMURAI TAX Mobile, and check the receipt."),
+    "Ocean": guide("required",
+      [{ type: "registration_portal", url: "https://app.ocean.inc/" }, { type: "transaction_qr" }, { type: "info_page", url: "https://support.ocean.inc/hc/en-us" }],
+      "未有官方公布 — 請查收據。建議海關確認前完成。180 日限制係海關批准後嘅提領期限，唔係登記期限。", "Not officially published — check receipt. Recommended before customs confirmation. The 180-day limit is for withdrawal after customs approval, not registration.",
+      "Ocean 帳戶顯示 Pending（等海關）或 Approved（錢包）。", "Ocean account shows Pending (waiting customs) or Approved (wallet).",
+      "海關批准後喺錢包處理。", "After customs approval, handle the refund in the wallet.",
+      "https://support.ocean.inc/hc/en-us。", "https://support.ocean.inc/hc/en-us.",
+      "用官方登記入口 https://app.ocean.inc/ 或收據 QR 開戶並登記。", "Create the account and register on the official portal https://app.ocean.inc/ or the receipt QR."),
+    "Don Quijote/PPIH": guide("required",
+      [{ type: "registration_portal", url: "https://j-taxrefund.com/" }, { type: "info_page", url: "https://www.donki.com/en/j-tax-refund/" }, { type: "info_page", url: "https://www.ppihgroup.com/qrcode/contact_us/" }, { type: "transaction_qr" }],
+      "購買日起計 180 日內登記退款方式。Don Quijote／PPIH 官方指定退稅服務為 J-TaxRefund。", "Register the refund method within 180 days of the purchase date. Don Quijote / PPIH officially names J-TaxRefund as its refund service.",
+      "J-TaxRefund 主畫面或退稅紀錄。", "J-TaxRefund Home screen or tax-free history.",
+      "跟 J-TaxRefund 流程，海關確認後發放。", "Follow the J-TaxRefund flow; payout follows customs confirmation.",
+      "https://qa.ppih.co.jp/?site_domain=donki。", "https://qa.ppih.co.jp/?site_domain=donki.",
+      "用 J-TaxRefund 官方登記入口或收據 QR，喺購買日起 180 日內登記退款方式。", "Use the J-TaxRefund official portal or receipt QR and register the refund method within 180 days of purchase."),
+    "Other": guide("unverified",
+      [{ type: "info_page", url: "https://zenmenkyo.jp/refund-top/refund-method/" }],
+      "未有官方公布 — 請查收據。", "Not officially published — check receipt.",
+      "請查收據。", "Check the receipt.",
+      "請查收據。", "Check the receipt.",
+      "向收據上嘅店舖或退稅公司查詢。", "Ask the shop or operator named on the receipt.",
+      "先補退稅公司，再按收據指示登記。", "Add the refund company first, then follow the receipt."),
+    "cash-japan": guide("not_required",
+      [{ type: "info_page", url: "https://www.cashjapan.com/get-your-refund/" }],
+      "機場現金網絡唔使另外網上登記。購物後 90 日內要離開日本。", "Airport cash network; no separate online registration. You must leave Japan within 90 days of purchase.",
+      "以退稅公司本身嘅確認方式為準。", "Use the refund company’s own confirmation method.",
+      "機場現金。Cash Japan 名單包括 Global Blue、J&J、JPrefund。", "Airport cash. Cash Japan lists Global Blue, J&J, and JPrefund.",
+      "以 Cash Japan 官方頁為準。", "See the official Cash Japan page.",
+      "呢個係機場出款網絡，唔使另外網上登記。", "This is an airport payout network; no separate online registration."),
+    "glory": guide("not_required",
+      [{ type: "info_page", url: "https://www.glory.co.jp/selftaxrefund/en/" }],
+      "機場現金網絡唔使另外網上登記。購物後 90 日內要離開日本。", "Airport cash network; no separate online registration. You must leave Japan within 90 days of purchase.",
+      "以退稅公司本身嘅確認方式為準。", "Use the refund company’s own confirmation method.",
+      "機場現金機。", "Airport cash machine.",
+      "以 Glory 官方頁為準。", "See the official Glory page.",
+      "呢個係機場出款網絡，唔使另外網上登記。", "This is an airport payout network; no separate online registration.")
+  };
+
+  function registrationGuide(purchaseName) {
+    if (!purchaseName || purchaseName === "Other") return REGISTRATION_GUIDES.Other;
+    return REGISTRATION_GUIDES[purchaseName] || REGISTRATION_GUIDES.Other;
+  }
+
+  function entryLabel(type, en) {
+    var row = ENTRY_LABELS[type] || ENTRY_LABELS.info_page;
+    return en ? row.en : row.zh;
   }
 
   function registrationDeadline(purchaseDate, purchaseName) {
@@ -1705,10 +1890,42 @@
       renderField(t("operators.rowCvv"), t("operators.rowCvv"), op.cvv) +
       renderField(t("operators.rowMethods"), t("operators.rowMethods"), op.methods) +
       renderField(t("operators.rowDeadline"), t("operators.rowDeadline"), op.deadline) +
+      renderRegistrationGuide(op) +
       renderField(t("operators.rowStores"), t("operators.rowStores"), op.stores) +
       '<div class="op-row"><div class="op-row-label">' + escapeText(t("operators.rowSources")) + "</div>" +
       '<div class="op-row-value"><div class="op-links">' + links + "</div></div></div>" +
       "</div></details></li>"
+    );
+  }
+
+  function renderRegistrationGuide(op) {
+    var name = op.kind === "network" ? op.id : (metaById(op.id) && metaById(op.id).purchaseName) || op.name;
+    if (op.id === "donki" || /Don Quijote|PPIH/i.test(op.name || "")) name = "Don Quijote/PPIH";
+    var g = registrationGuide(op.kind === "network" ? op.id : name);
+    if (op.id === "cash-japan" || op.id === "glory") g = REGISTRATION_GUIDES[op.id];
+    var en = isEn();
+    var req = {
+      required: en ? "Registration required" : "需要登記",
+      optional_or_conditional: en ? "Optional or conditional" : "視情況而定",
+      unverified: en ? "Unverified" : "未確認",
+      not_required: en ? "No separate online registration" : "唔使另外網上登記"
+    }[g.requirement] || g.requirement;
+    var links = (g.entryPoints || []).map(function (ep) {
+      var label = entryLabel(ep.type, en);
+      if (!ep.url) return "<li>" + escapeText(label) + "</li>";
+      return '<li><span class="entry-type" data-entry="' + escapeText(ep.type) + '">' + escapeText(label) + '</span> <a href="' + escapeText(ep.url) + '" target="_blank" rel="noopener noreferrer">' + escapeText(ep.url) + "</a></li>";
+    }).join("");
+    return (
+      '<div class="op-row op-reg-guide"><div class="op-row-label">' + escapeText(en ? "Registration" : "登記") +
+      "<small>2026-12-21</small></div><div class=\"op-row-value\">" +
+      '<p class="reg-badge" data-requirement="' + escapeText(g.requirement) + '">' + escapeText(req) + "</p>" +
+      "<p>" + escapeText(en ? g.deadlineText.en : g.deadlineText.zh) + "</p>" +
+      "<p>" + escapeText(en ? g.nextStep.en : g.nextStep.zh) + "</p>" +
+      "<p>" + escapeText(en ? g.confirmation.en : g.confirmation.zh) + "</p>" +
+      "<p>" + escapeText(en ? g.collection.en : g.collection.zh) + "</p>" +
+      "<p>" + escapeText(en ? g.support.en : g.support.zh) + "</p>" +
+      '<ul class="op-entry-points">' + links + "</ul>" +
+      '<p class="op-verified">Verified 2026-12-21</p></div></div>'
     );
   }
 
@@ -1818,6 +2035,9 @@
     metaByPurchaseName: metaByPurchaseName,
     metaById: metaById,
     registrationDeadline: registrationDeadline,
+    registrationGuide: registrationGuide,
+    entryLabel: entryLabel,
+    REGISTRATION_GUIDES: REGISTRATION_GUIDES,
     estimateNetRefund: estimateNetRefund,
     operatorFeeForPurchase: operatorFeeForPurchase,
     formatNetLabel: formatNetLabel,

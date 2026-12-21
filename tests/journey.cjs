@@ -27,7 +27,7 @@ const server=createServer((req,res)=>{
   await old.evaluate(async()=>{await navigator.serviceWorker.ready});
   rev=null;
   await old.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await old.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting);
+  await old.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-9")));
   await old.close();
   const p=await ctx.newPage();
   p.setDefaultTimeout(7000);
@@ -35,8 +35,12 @@ const server=createServer((req,res)=>{
   p.on("pageerror",e=>errors.push(e.message));
   p.on("dialog",async d=>{if(d.type()!=="confirm")errors.push(d.message());await d.accept()});
   await p.goto(url);
-  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":9-date-qr")));
-  assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9"))),false);
+  await p.waitForFunction(async()=> (await caches.keys()).some(k=>k.endsWith(":10-smart-receipt-staging-9")));
+  assert.equal(await p.evaluate(async()=> (await caches.keys()).some(k=>k.endsWith(":9-quick-company"))),false);
+  assert.equal(await p.evaluate(async()=>{
+    const cache=await caches.open((await caches.keys()).find(k=>k.endsWith(":10-smart-receipt-staging-9")));
+    return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
+  }),true);
   await ctx.setOffline(true);
   await p.reload();
   for(const [dest,selector] of [["trip","[data-do=new-trip]"],["price","#q-net"],["receipt","#q-text"],["settings","#btn-export"],["purchases","#view-purchases"]]){
@@ -44,6 +48,7 @@ const server=createServer((req,res)=>{
     await p.click(`[data-destination="${dest}"]`);
     await p.waitForSelector(selector);
     assert.equal(await p.isVisible("#jc-menu"),false);
+    if(dest==="receipt") await p.click("#q-receipt-done");
   }
   await p.reload();
   await p.click("#tab-home");
@@ -79,8 +84,9 @@ const server=createServer((req,res)=>{
   await p.click("#jc-plan .jc-main");
   assert.equal(await p.locator(".welcome").count(),0);
   await p.click('[data-do="calculator"]');
-  await p.click("#q-tools > details:last-child summary");
+  await p.click("#q-read");
   await p.fill("#q-text","小計 10000\n合計 ￥１１，０００");
+  await p.fill("#q-amount","");
   await p.click('[data-do="read"]');
   assert.equal(await p.inputValue("#q-amount"),"11000");
   await p.fill("#q-net","800");
@@ -93,8 +99,10 @@ const server=createServer((req,res)=>{
     await p.fill("#q-shop",shop);await p.fill("#q-date",date);await p.fill("#q-amount","11000");
     if(shop==="First") await p.selectOption("#q-operator","Global Blue");
     await p.click("#jc-quick section .jc-main");
+    if (await p.locator("#reg-guide-root").isVisible()) await p.click("#reg-guide-later");
   }
-  await p.locator(".purchase-card").filter({hasText:"First"}).locator('[data-action="edit"]').click();
+  await p.locator(".purchase-card").filter({hasText:"First"}).click();
+  await p.click("#purchase-detail-edit");
   assert.equal(await p.inputValue("#field-operator"),"Global Blue");
   await p.click("#btn-cancel");
   await p.click("#tab-home");

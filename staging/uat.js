@@ -93,13 +93,19 @@
     if (root) return;
     var style = global.document.createElement("style");
     style.textContent = [
-      "#staging-uat{position:fixed;left:12px;right:72px;top:max(8px,calc(env(safe-area-inset-top) + 8px));z-index:44;",
-      "background:#3b2a00;color:#fff8e8;border:2px solid #e6a100;border-radius:14px;padding:10px 12px;",
-      "font:600 13px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)}",
-      "#staging-uat p{margin:0 0 8px}",
-      "#staging-uat .staging-actions{display:flex;flex-wrap:wrap;gap:6px}",
+      "#staging-uat{position:relative;z-index:46;display:block;width:100%;box-sizing:border-box;",
+      "background:#3b2a00;color:#fff8e8;border-bottom:2px solid #e6a100;padding:8px 12px;",
+      "font:600 12px/1.35 -apple-system,BlinkMacSystemFont,sans-serif}",
+      "#staging-uat .staging-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}",
+      "#staging-uat p{margin:0;min-width:0}",
+      "#staging-uat .staging-actions{display:none;flex-wrap:wrap;gap:6px;margin-top:8px}",
+      "#staging-uat.is-open .staging-actions{display:flex}",
       "#staging-uat button{appearance:none;border:0;border-radius:980px;background:#fff;color:#3b2a00;",
-      "font:700 12px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;padding:8px 10px;min-height:40px}"
+      "font:700 12px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;padding:8px 10px;min-height:36px}",
+      "#staging-uat .staging-toggle{flex:none}",
+      ".jc-top{top:calc(8px + var(--safe-top) + var(--staging-banner-h, 0px))}",
+      ".settings-btn{top:calc(max(8px, var(--safe-top) + 8px) + var(--staging-banner-h, 0px))}",
+      ".page{padding-top:calc(64px + var(--safe-top) + var(--staging-banner-h, 0px))}"
     ].join("");
     global.document.head.appendChild(style);
     root = global.document.createElement("aside");
@@ -107,15 +113,31 @@
     root.setAttribute("role", "region");
     root.setAttribute("aria-label", "Staging preview");
     root.innerHTML = [
-      "<p>STAGING · synthetic data only · not the live site<br>預覽站 · 只可用假資料 · 不是正式網站</p>",
+      "<div class=\"staging-bar\">",
+      "<p>STAGING · 預覽站（只用假資料）</p>",
+      "<button type=\"button\" class=\"staging-toggle\" aria-expanded=\"false\">UAT 工具 ▾</button>",
+      "</div>",
       "<div class=\"staging-actions\">",
       "<button type=\"button\" data-staging=\"empty\">Empty list<br>清空清單</button>",
       "<button type=\"button\" data-staging=\"restore\">Restore-warning sample<br>恢復警告樣本</button>",
       "<button type=\"button\" data-staging=\"incomplete\">Incomplete-deletion sample<br>未完成刪除樣本</button>",
       "</div>"
     ].join("");
-    global.document.body.appendChild(root);
+    global.document.body.insertBefore(root, global.document.body.firstChild);
+    function syncOffset() {
+      global.document.documentElement.style.setProperty("--staging-banner-h", root.getBoundingClientRect().height + "px");
+    }
+    syncOffset();
+    global.addEventListener("resize", syncOffset);
     root.addEventListener("click", function (ev) {
+      var toggle = ev.target.closest(".staging-toggle");
+      if (toggle) {
+        var open = root.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        toggle.textContent = open ? "UAT 工具 ▴" : "UAT 工具 ▾";
+        syncOffset();
+        return;
+      }
       var btn = ev.target.closest("button[data-staging]");
       if (!btn || !stagingHostAllowed(loc.hostname)) return;
       var action = btn.getAttribute("data-staging");

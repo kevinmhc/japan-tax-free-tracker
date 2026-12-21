@@ -22,6 +22,7 @@ if (out === root) {
 const SITE_FILES = [
   "index.html",
   "app.js",
+  "receipt-parser.js",
   "companion.js", "companion.css", "sw.js",
   "i18n.js",
   "operators-data.js",
@@ -57,4 +58,21 @@ if (published === sourceHtml) {
   throw new Error("Could not inject the staging script into the publish copy.");
 }
 writeFileSync(resolve(out, "index.html"), published);
+
+const publishedHtml = readFileSync(resolve(out, "index.html"), "utf8");
+const publishedSw = readFileSync(resolve(out, "sw.js"), "utf8");
+const referenced = [
+  ...publishedHtml.matchAll(/(?:href|src)="([^"]+)"/g),
+  ...publishedSw.matchAll(/"([^"]+\?v=\d+|\.\/|index\.html|manifest\.webmanifest|[^"]+\.(?:png|ico))"/g)
+].map(match => match[1] === "./" ? "index.html" : match[1].split("?")[0]).filter(name => name && !name.startsWith("http") && name !== "staging-uat.js");
+for (const name of new Set(referenced)) {
+  try {
+    readFileSync(resolve(out, name));
+  } catch {
+    throw new Error("Staging build is missing referenced asset: " + name);
+  }
+}
+if (!publishedHtml.includes("receipt-parser.js?v=10") || !publishedSw.includes("receipt-parser.js?v=10")) {
+  throw new Error("Staging build must publish receipt-parser.js?v=10 in index.html and sw.js.");
+}
 console.log("Staging publish folder:", out);

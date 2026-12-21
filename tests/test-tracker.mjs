@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACTS = join(SITE_ROOT, "tests", "artifacts");
 /** Bump together with every cache-busted asset reference in index.html. */
-const EXPECTED_ASSET_VERSION = "9";
+const EXPECTED_ASSET_VERSION = "10";
 const unitOnly = process.argv.includes("--unit");
 
 const API = require(join(SITE_ROOT, "app.js"));
@@ -162,11 +162,11 @@ I18N.setLang("zh");
 
 console.log("\n=== Operator comparison data ===\n");
 
-eq(OP.RESEARCHED_ON, "2026-12-01", "researched-on date is 1 Dec 2026");
+eq(OP.RESEARCHED_ON, "2026-12-21", "researched-on date is 21 Dec 2026");
 const requiredIds = [
   "j-taxrefund", "global-blue", "pie-vat", "jprefund", "gtf-planet",
   "tourego", "japanrefund", "wamazing", "intaxfree", "samurai-tax",
-  "ocean", "cash-japan", "glory"
+  "ocean", "donki", "cash-japan", "glory"
 ];
 const ids = OP.OPERATORS_COMPARISON.map((o) => o.id);
 requiredIds.forEach((id) => {
@@ -979,6 +979,8 @@ if (!existsSync(stagingScript) || !existsSync(stagingBuild)) {
   assert(builtIndex.includes('<script src="staging-uat.js"></script>'), "publish copy injects the staging script");
   assert(existsSync(join(stagingOut, "staging-uat.js")), "publish copy includes the staging script file");
   assert(existsSync(join(stagingOut, "jtr-qr.png")), "publish copy includes the synthetic QR fixture");
+  assert(existsSync(join(stagingOut, "receipt-parser.js")), "publish copy includes receipt-parser.js");
+  assert(existsSync(join(stagingOut, "companion.js")) && existsSync(join(stagingOut, "companion.css")) && existsSync(join(stagingOut, "sw.js")), "publish copy includes companion assets and the service worker");
   const rootAfterBuild = readFileSync(join(SITE_ROOT, "index.html"), "utf8");
   assert(!rootAfterBuild.includes("staging-uat.js"), "the build does not modify the repository root index.html");
   rmSync(stagingOut, { recursive: true, force: true });
@@ -1022,6 +1024,8 @@ assert(indexHtml.includes("app.js?v=" + EXPECTED_ASSET_VERSION), "index cache-bu
 assert(indexHtml.includes("operators-data.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts operators-data.js?v=" + EXPECTED_ASSET_VERSION);
 assert(indexHtml.includes("i18n.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts i18n.js?v=" + EXPECTED_ASSET_VERSION);
 assert(indexHtml.includes("jsqr.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts jsqr.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.includes("receipt-parser.js?v=" + EXPECTED_ASSET_VERSION), "index cache-busts receipt-parser.js?v=" + EXPECTED_ASSET_VERSION);
+assert(indexHtml.indexOf("receipt-parser.js?v=" + EXPECTED_ASSET_VERSION) < indexHtml.indexOf("companion.js?v=" + EXPECTED_ASSET_VERSION), "receipt parser loads before companion UI");
 assert(indexHtml.includes('rel="apple-touch-icon"') && indexHtml.includes("apple-touch-icon.png"), "index links apple-touch-icon with a relative path");
 assert(indexHtml.includes('rel="manifest"') && indexHtml.includes("manifest.webmanifest"), "index links manifest.webmanifest with a relative path");
 assert(indexHtml.includes("apple-mobile-web-app-capable") && indexHtml.includes("apple-mobile-web-app-status-bar-style") && indexHtml.includes("apple-mobile-web-app-title"), "index has iOS web-app meta tags");
@@ -1029,7 +1033,8 @@ assert(indexHtml.includes("viewport-fit=cover"), "viewport includes viewport-fit
 assert(indexHtml.includes('apple-mobile-web-app-status-bar-style" content="black-translucent"'), "status bar stays black-translucent now that padding clears the island");
 const stylesCss = readFileSync(join(SITE_ROOT, "styles.css"), "utf8");
 assert(stylesCss.includes("--safe-top") && stylesCss.includes("env(safe-area-inset-top"), "styles define --safe-top from env(safe-area-inset-top)");
-assert(stylesCss.includes("max(52px, calc(var(--safe-top) + 52px))"), "page top padding includes safe-area plus spacing");
+assert(stylesCss.includes("calc(64px + var(--safe-top) + var(--staging-banner-h, 0px))"), "page top padding includes safe-area plus spacing");
+assert(stylesCss.includes("calc(128px + var(--safe-bottom))"), "page bottom padding clears the tab bar plus safe area");
 assert(stylesCss.includes("max(8px, calc(var(--safe-top) + 8px))"), "gear top includes safe-area plus spacing");
 assert(stylesCss.includes("max(12px, calc(var(--safe-bottom) + 12px))"), "tab bar uses safe-area-inset-bottom plus spacing");
 assert(stylesCss.includes("max(16px, calc(var(--safe-left) + 16px))") && stylesCss.includes("max(16px, calc(var(--safe-right) + 16px))"), "page and chrome pad left/right safe areas for landscape");
@@ -1111,6 +1116,23 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
 });
+
+async function openFullAdd(page) {
+  if (await page.locator("#view-purchases").isVisible()) await page.click("#btn-add");
+  else await page.click("#tab-quick");
+  await page.waitForSelector("#view-quick:not([hidden])");
+  const tools = page.locator("#q-tools");
+  if (!(await tools.evaluate((node) => node.open))) await page.click("#q-tools > summary");
+  await page.click('#q-tools [data-do="full"]');
+  await page.waitForSelector("#sheet-root:not([hidden])");
+}
+
+async function openPurchaseEdit(page, card) {
+  await card.click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  await page.click("#purchase-detail-edit");
+  await page.waitForSelector("#sheet-root:not([hidden])");
+}
 
 async function newMobilePage(colorScheme) {
   const context = await browser.newContext({
@@ -1201,11 +1223,11 @@ async function shootViews(page, suffix) {
   await page.screenshot({ path: artifact(`v2-checklist${tail}.png`), fullPage: false });
   await page.click("#tab-purchases");
   await page.waitForSelector("#view-purchases:not([hidden])");
-  await page.click("#btn-add");
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openFullAdd(page);
   await page.screenshot({ path: artifact(`v2-add-form${tail}.png`), fullPage: false });
   await page.click("#btn-cancel");
   await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
+  await page.click("#tab-purchases");
 }
 
 try {
@@ -1306,12 +1328,11 @@ try {
   assert(await page.locator("#group-by").count() === 1, "group-by control exists");
 
   // Add first purchase
-  await page.click("#btn-add");
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openFullAdd(page);
   assert(await page.locator("#btn-scan").isVisible(), "scan button is on the add form");
   await page.fill("#field-shop", "Uniqlo Shibuya");
   await page.fill("#field-date", "2026-11-01");
-  await page.selectOption("#field-trip", { label: "＋ 新行程名稱" });
+  await page.selectOption("#field-trip", { label: "＋ 新增行程" });
   await page.fill("#new-trip-name", "Tokyo Dec 2026");
   await page.fill("#field-amount", "11000");
   await page.click("#btn-tax-10");
@@ -1340,12 +1361,18 @@ try {
   const card1Text = await card1.innerText();
   assert(card1Text.includes("Uniqlo Shibuya"), "card shows shop");
   assert(card1Text.includes("¥11,000") || card1Text.includes("¥11000"), "card shows amount");
-  assert(card1Text.includes("J-TaxRefund"), "card shows operator");
-  const cardBadge = (await card1.locator(".est-badge").innerText()).trim();
-  assert(cardBadge.includes("¥900") && cardBadge.includes("估計"), "card badge is ¥900 估計: " + cardBadge);
-  assert(!/部分未確認|費用未確認|估計（|估計 ·/.test(cardBadge), "card badge is short, no 部分未確認: " + cardBadge);
-  const cardNotes = await card1.locator(".est-details").evaluate((n) => n.textContent || "");
-  assert(/部分未確認|約/.test(cardNotes), "card estimate details keep unconfirmed or approx notes: " + cardNotes.replace(/\s+/g, " "));
+  assert(card1Text.includes("2026"), "card shows purchase date");
+  await card1.click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  const purchaseDetailText = await page.locator("#purchase-detail-body").innerText();
+  assert(purchaseDetailText.includes("J-TaxRefund"), "details show operator");
+  const cardBadge = (await page.locator("#purchase-detail-body .est-badge").innerText()).trim();
+  assert(cardBadge.includes("¥900") && cardBadge.includes("估計"), "details badge is ¥900 估計: " + cardBadge);
+  assert(!/部分未確認|費用未確認|估計（|估計 ·/.test(cardBadge), "details badge is short, no 部分未確認: " + cardBadge);
+  const cardNotes = await page.locator("#purchase-detail-body .est-details").evaluate((n) => n.textContent || "");
+  assert(/部分未確認|約/.test(cardNotes), "details estimate notes keep unconfirmed or approx notes: " + cardNotes.replace(/\s+/g, " "));
+  await page.click("#purchase-detail-close");
+  await page.waitForSelector("#purchase-detail-root[hidden]", { state: "attached" });
   const groupMeta = (await page.locator(".group-meta").first().innerText()).trim();
   assert(groupMeta.includes("估計") && !/部分未確認|費用未確認/.test(groupMeta), "group net summary is short: " + groupMeta);
   if (await page.locator("#compare-card .est-badge").count()) {
@@ -1362,8 +1389,7 @@ try {
   // QR photo → operator match (on-device). Fixture is committed; no runtime QR library.
   const qrPath = join(SITE_ROOT, "tests/fixtures/jtr-qr.png");
   assert(existsSync(qrPath) && statSync(qrPath).size > 200, "synthetic QR fixture is in the repo");
-  await page.click("#btn-add");
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openFullAdd(page);
   await page.click("#btn-scan");
   await page.waitForSelector("#scan-root:not([hidden])");
   await page.setInputFiles("#scan-file", qrPath);
@@ -1379,8 +1405,7 @@ try {
   await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
 
   // Add second purchase (8%, Other operator, different status)
-  await page.click("#btn-add");
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openFullAdd(page);
   await page.fill("#field-shop", "Don Quijote Shinjuku");
   await page.fill("#field-date", "2026-11-20");
   await page.fill("#field-amount", "5400");
@@ -1442,18 +1467,19 @@ try {
   assert(shotSize > 10000, "screenshot has reasonable size: " + shotSize);
 
   // Edit first card: change status
-  await cards.nth(1).locator("button[data-action='edit']").click();
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openPurchaseEdit(page, cards.nth(1));
   const notesBefore = await page.inputValue("#field-notes");
   const deadlineBefore = await page.inputValue("#field-operator-deadline");
   await page.fill("#field-notes", (notesBefore ? notesBefore + " " : "") + "Edited in test");
   await page.click("#btn-save");
   await page.waitForSelector("#sheet-root[hidden]", { state: "attached" });
-  const allCardsText = await page.locator("#purchase-list").innerText();
-  assert(allCardsText.includes("Edited in test"), "edit persisted in list");
+  await cards.nth(1).click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  const allCardsText = await page.locator("#purchase-detail-body").innerText();
+  assert(allCardsText.includes("Edited in test"), "edit persisted in details");
+  await page.click("#purchase-detail-close");
   // Re-open to confirm edit did not wipe an existing deadline blindly
-  await cards.nth(1).locator("button[data-action='edit']").click();
-  await page.waitForSelector("#sheet-root:not([hidden])");
+  await openPurchaseEdit(page, cards.nth(1));
   const deadlineAfterOpen = await page.inputValue("#field-operator-deadline");
   // We don't require a particular value, only that opening edit doesn't throw
   assert(deadlineAfterOpen === deadlineBefore || deadlineAfterOpen === "2027-04-30" || deadlineAfterOpen === "", "opening edit keeps a deadline value: " + deadlineAfterOpen);
@@ -1486,7 +1512,9 @@ try {
   // Delete one
   page.once("dialog", (d) => d.accept());
   const countBefore = await cards.count();
-  await page.locator(".purchase-card button[data-action='delete']").first().click();
+  await page.locator(".purchase-card").first().click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  await page.click("#purchase-detail-delete");
   await page.waitForFunction((n) => document.querySelectorAll(".purchase-card").length === n - 1, countBefore);
   eq(await page.locator(".purchase-card").count(), 1, "one card remains after delete");
 
@@ -1590,16 +1618,22 @@ try {
   assert(/not a complete/i.test(enTotals), "English comparison is not described as complete");
   assert(/before unconfirmed additional fees/i.test(enTotals), "English partial figure is labelled before unconfirmed fees");
   assert(/excluded/i.test(enTotals), "English totals distinguish excluded transactions");
-  const enBadge = (await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-badge").innerText()).trim();
-  assert(/estimate/i.test(enBadge) && enBadge.includes("¥900"), "English card badge is ¥900 Estimate: " + enBadge);
-  assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(enBadge), "English card badge is short: " + enBadge);
-  const enNotes = await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).locator(".est-details").evaluate((n) => n.textContent || "");
+  await page.locator(".purchase-card").filter({ hasText: "UNIQLO" }).click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  const enBadge = (await page.locator("#purchase-detail-body .est-badge").innerText()).trim();
+  assert(/estimate/i.test(enBadge) && enBadge.includes("¥900"), "English details badge is ¥900 Estimate: " + enBadge);
+  assert(!/partly unconfirmed|fee unknown|Estimate \(/i.test(enBadge), "English details badge is short: " + enBadge);
+  const enNotes = await page.locator("#purchase-detail-body .est-details").evaluate((n) => n.textContent || "");
   assert(/partly unconfirmed|approx|about|~/i.test(enNotes), "English estimate details keep unconfirmed or approx notes: " + enNotes.replace(/\s+/g, " "));
-  const donkiBadge = (await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-badge").innerText()).trim();
-  eq(donkiBadge, "Estimate", "English unknown-fee badge is just Estimate");
-  assert(!/fee unknown|partly unconfirmed/i.test(donkiBadge), "English unknown-fee badge has no long qualifier");
-  const donkiNotes = await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).locator(".est-details").evaluate((n) => n.textContent || "");
+  await page.click("#purchase-detail-close");
+  await page.locator(".purchase-card").filter({ hasText: "Don Quijote" }).click();
+  await page.waitForSelector("#purchase-detail-root:not([hidden])");
+  const donkiBadge = (await page.locator("#purchase-detail-body .est-badge").innerText()).trim();
+  eq(donkiBadge, "Pending", "English unknown-fee badge is Pending, never ¥0");
+  assert(!/¥0|^0$|fee unknown|partly unconfirmed/i.test(donkiBadge), "English unknown-fee badge has no zero or long qualifier");
+  const donkiNotes = await page.locator("#purchase-detail-body .est-details").evaluate((n) => n.textContent || "");
   assert(/unknown/i.test(donkiNotes), "English unknown-fee details mention the unknown fee: " + donkiNotes.replace(/\s+/g, " "));
+  await page.click("#purchase-detail-close");
 
   await page.click("#tab-operators");
   await page.waitForSelector("#view-operators:not([hidden])");
@@ -1699,6 +1733,7 @@ try {
   assert(partialText.includes("1"), "partial banner discloses a count: " + partialText);
   await recovery.page.click("#btn-add");
   assert(await recovery.page.locator("#sheet-root").isHidden(), "add does not open the form during recovery");
+  assert(await recovery.page.locator("#view-quick").isHidden(), "add does not open Quick Add during recovery");
   await recovery.page.check("#recovery-ack");
   await recovery.page.click("#btn-recovery-keep");
   await recovery.page.waitForSelector(".purchase-card");
@@ -1711,8 +1746,7 @@ try {
       return orig(name, value);
     };
   }, API.STORAGE_KEY);
-  await recovery.page.click("#btn-add");
-  await recovery.page.waitForSelector("#sheet-root:not([hidden])");
+  await openFullAdd(recovery.page);
   await recovery.page.fill("#field-shop", "Should Not Persist");
   await recovery.page.fill("#field-date", "2026-11-02");
   await recovery.page.fill("#field-amount", "11000");
@@ -1783,7 +1817,13 @@ try {
   const v6PageUrl = origin + "/tests/fixtures/v6/index.html";
   const round = await newMobilePage("light");
   async function editNotes(page, notes) {
-    await page.locator(".purchase-card button[data-action='edit']").first().click();
+    if (await page.locator("#purchase-detail-root").count()) {
+      await page.locator(".purchase-card").first().click();
+      await page.waitForSelector("#purchase-detail-root:not([hidden])");
+      await page.click("#purchase-detail-edit");
+    } else {
+      await page.locator(".purchase-card button[data-action='edit']").first().click();
+    }
     await page.waitForSelector("#sheet-root:not([hidden])");
     await page.fill("#field-notes", notes);
     await page.click("#btn-save");
@@ -1821,7 +1861,10 @@ try {
   assert((await round.page.locator("#purchase-list").innerText()).includes("from v6"), "v6 application shows the synthetic record");
   await editNotes(round.page, "from v6 again");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
-  assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 again"), "v7 reads the record saved by the v6 application");
+  await round.page.locator(".purchase-card").first().click();
+  await round.page.waitForSelector("#purchase-detail-root:not([hidden])");
+  assert((await round.page.locator("#purchase-detail-body").innerText()).includes("from v6 again"), "v7 reads the record saved by the v6 application");
+  await round.page.click("#purchase-detail-close");
   await editNotes(round.page, "from v7");
   const sideKeys = await round.page.evaluate((key) => localStorage.getItem(key), API.LAST_GOOD_KEY);
   assert(sideKeys && sideKeys.includes("from v7"), "v7 wrote a last-good copy");
@@ -1862,7 +1905,10 @@ try {
   assert(v6Ignored.includes("from v7") && !v6Ignored.includes("Quarantine Shop"), "v6 ignores last-good and the deletion marker");
   await editNotes(round.page, "from v6 return");
   await round.page.goto(origin + "/", { waitUntil: "networkidle" });
-  assert((await round.page.locator("#purchase-list").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
+  await round.page.locator(".purchase-card").first().click();
+  await round.page.waitForSelector("#purchase-detail-root:not([hidden])");
+  assert((await round.page.locator("#purchase-detail-body").innerText()).includes("from v6 return"), "v7 reads the record the v6 application saved on the way back");
+  await round.page.click("#purchase-detail-close");
   await round.context.close();
 
   const during = await newMobilePage("light");
