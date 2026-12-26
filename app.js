@@ -445,6 +445,50 @@
     }
   }
 
+  // v9 strips unknown purchase fields when saving but passes checks through.
+  // Mirror only data that v9 cannot represent. Never override a current field
+  // or revive an obsolete split after the user edits the amount in v9.
+  function portableChecks(rows, checks) {
+    var out = Object.assign(Object.create(null), checks);
+    for (var p of rows) {
+      var key = "jtf:receipt:" + p.id;
+      var old = out[key];
+      var split = Number.isSafeInteger(p.gross8) && Number.isSafeInteger(p.gross10);
+      var unsure = p.registrationStatus === "unsure";
+      if (!split && !unsure && !old?.v9Bridge) continue;
+      var meta = Object.assign(Object.create(null), old);
+      delete meta.v9Bridge;
+      if (split || unsure) {
+        var bridge = {};
+        if (split) Object.assign(bridge, {amount:p.amount, tax:p.tax, gross8:p.gross8});
+        if (unsure) Object.assign(bridge, {operator:p.operator, status:p.status, unsure:true});
+        meta.v9Bridge = bridge;
+      }
+      if (Object.keys(meta).length) out[key] = meta;
+      else delete out[key];
+    }
+    return out;
+  }
+
+  function readStoredPurchase(raw, checks, strict) {
+    var p = normalizePurchase(raw, strict);
+    if (!p) return null;
+    var bridge = checks?.["jtf:receipt:" + p.id]?.v9Bridge;
+    if (!bridge) return p;
+    if (raw.gross8 == null && raw.gross10 == null && bridge.amount === p.amount &&
+        bridge.tax === p.tax && Number.isSafeInteger(bridge.gross8) &&
+        bridge.gross8 >= 0 && bridge.gross8 <= p.amount) {
+      p.gross8 = bridge.gross8;
+      p.gross10 = p.amount - bridge.gross8;
+    }
+    if (raw.registrationStatus == null && bridge.unsure === true && !p.registered &&
+        bridge.status === p.status && bridge.operator === p.operator) {
+      p.registrationStatus = "unsure";
+      p.registrationExplicit = true;
+    }
+    return p;
+  }
+
   function storePayload(store) {
     var groupBy = store && (store.groupBy === "operator" || store.groupBy === "trip") ? store.groupBy : "date";
     return {
@@ -452,7 +496,7 @@
       purchases: (store && store.purchases) || [],
       departureDate: (store && store.departureDate) || "",
       airport: (store && store.airport) || "",
-      checks: (store && store.checks) || {},
+      checks: portableChecks(store?.purchases || [], store?.checks || {}),
       groupBy: groupBy
     };
   }
@@ -487,7 +531,7 @@
     var invalid = 0;
     var i;
     for (i = 0; i < data.purchases.length; i++) {
-      var p = normalizePurchase(data.purchases[i], false);
+      var p = readStoredPurchase(data.purchases[i], data.checks, false);
       if (p) valid.push(p);
       else invalid += 1;
     }
@@ -842,7 +886,7 @@
       purchases = purchasesOrStore.purchases;
       extras.departureDate = purchasesOrStore.departureDate || "";
       extras.airport = purchasesOrStore.airport || "";
-      extras.checks = purchasesOrStore.checks || {};
+      extras.checks = portableChecks(purchases, purchasesOrStore.checks || {});
       extras.groupBy = purchasesOrStore.groupBy || "date";
       if (purchasesOrStore.uiLang === "zh" || purchasesOrStore.uiLang === "en") explicitLang = purchasesOrStore.uiLang;
     } else {
@@ -878,7 +922,7 @@
     var skipped = 0;
     var ids = new Set();
     for (var i = 0; i < list.length; i++) {
-      var p = normalizePurchase(list[i], true);
+      var p = readStoredPurchase(list[i], data.checks, true);
       // Metadata is keyed by ID. A repeated ID inside one file is ambiguous.
       if (p && ids.has(p.id)) return { ok: false, error: "import.duplicateId" };
       if (p) {
@@ -2266,6 +2310,7 @@
       next.checks = extras.checks || {};
       if (extras.groupBy) next.groupBy = extras.groupBy;
     } else {
+      next.checks = global.JTFWorkflow.mergeSetup(next.checks, extras.checks);
       companion.mergeTrips(next, extras.checks);
       var existingIds = Object.create(null);
       var merged = next.purchases.slice();

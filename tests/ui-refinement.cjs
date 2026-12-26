@@ -2,11 +2,10 @@
 const {chromium} = require("playwright-core");
 const assert = require("node:assert/strict");
 const {createServer} = require("node:http");
-const {createServer: createHttpsServer} = require("node:https");
-const {execFileSync, spawnSync} = require("node:child_process");
-const {readFileSync, mkdtempSync, rmSync} = require("node:fs");
+const openStaging = require("./staging-banner.cjs");
+const {spawnSync} = require("node:child_process");
+const {readFileSync} = require("node:fs");
 const {join, extname} = require("node:path");
-const {tmpdir} = require("node:os");
 
 const root = join(__dirname, "..");
 const MIME = {".html":"text/html;charset=utf-8",".js":"application/javascript",".css":"text/css",".png":"image/png",".webmanifest":"application/manifest+json",".ico":"image/x-icon"};
@@ -179,33 +178,16 @@ async function firstContentTop(page) {
     const built = spawnSync(process.execPath, [join(root, "staging", "build.mjs")], {cwd: root, encoding: "utf8"});
     assert.equal(built.status, 0, built.stderr || built.stdout);
     const dist = join(root, "staging", "dist");
-    const certDir = mkdtempSync(join(tmpdir(), "jtf-ui-"));
-    const keyPath = join(certDir, "key.pem");
-    const certPath = join(certDir, "cert.pem");
-    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-keyout", keyPath, "-out", certPath, "-days", "1", "-nodes", "-subj", "/CN=japan-tax-free-tracker-staging.pages.dev"]);
-    const bannerServer = createHttpsServer({key: readFileSync(keyPath), cert: readFileSync(certPath)}, (req, res) => {
-      const rel = decodeURIComponent((req.url || "/").split("?")[0]);
-      const name = rel === "/" ? "index.html" : rel.replace(/^\/+/, "");
-      if (!/^[\w.-]+$/.test(name)) return res.writeHead(404).end();
-      try {
-        const body = readFileSync(join(dist, name));
-        res.writeHead(200, {"Content-Type": MIME[extname(name)] || "application/octet-stream", "Cache-Control": "no-store"}).end(body);
-      } catch {
-        res.writeHead(404).end();
-      }
-    });
-    await new Promise(resolve => bannerServer.listen(0, "127.0.0.1", resolve));
     const bannerBrowser = await chromium.launch({
       executablePath: process.env.CHROME_PATH || "/usr/local/bin/google-chrome",
-      args: ["--no-sandbox", "--disable-dev-shm-usage", "--host-resolver-rules=MAP japan-tax-free-tracker-staging.pages.dev 127.0.0.1"]
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
     try {
-      const context = await bannerBrowser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true});
+      const context = await bannerBrowser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, serviceWorkers: "block"});
       const page = await context.newPage();
       page.setDefaultTimeout(10000);
       await page.addInitScript(() => localStorage.setItem("japan-tax-free-ui-lang", "zh"));
-      await page.goto("https://japan-tax-free-tracker-staging.pages.dev:" + bannerServer.address().port + "/");
-      await page.waitForSelector("#staging-uat");
+      await openStaging(page, dist);
       await seed(page);
       await page.waitForSelector("#staging-uat");
       for (const expanded of [false, true]) {
@@ -219,8 +201,6 @@ async function firstContentTop(page) {
       console.log("PASS staging banner collapsed and expanded keeps titles below the header");
     } finally {
       await bannerBrowser.close();
-      bannerServer.close();
-      rmSync(certDir, {recursive: true, force: true});
     }
   } finally {
     await browser.close();

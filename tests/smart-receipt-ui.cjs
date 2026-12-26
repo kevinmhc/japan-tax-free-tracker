@@ -203,7 +203,7 @@ const labelled = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const name = keys.find(k => k.endsWith(":10-smart-receipt-staging-9"));
+      const name = keys.find(k => k.endsWith(":10-workflow-p0"));
       if (!name) return false;
       const cache = await caches.open(name);
       return !!(await cache.match(new URL("receipt-parser.js?v=10", location.href).href));
@@ -211,6 +211,7 @@ const labelled = [
     assert.equal(cached, true);
     await context.setOffline(true);
     await page.reload();
+    assert.equal(await page.evaluate(() => typeof window.JTFWorkflow.forPurchase), "function");
     await page.click("#tab-quick");
     await page.waitForSelector("#q-shop");
     assert.equal(await page.evaluate(() => typeof window.JTFReceipt.parseReceipt), "function");

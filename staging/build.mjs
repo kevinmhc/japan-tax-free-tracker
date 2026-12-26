@@ -23,6 +23,7 @@ const SITE_FILES = [
   "index.html",
   "app.js",
   "receipt-parser.js",
+  "workflow-engine.js",
   "companion.js", "companion.css", "sw.js",
   "i18n.js",
   "operators-data.js",

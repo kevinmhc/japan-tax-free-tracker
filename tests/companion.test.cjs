@@ -18,7 +18,8 @@ test("Japanese and English totals, with no subtotal fallback",()=>{
 test("Offline shell contains all versioned scripts and styles",()=>{
   const read=p=>readFileSync(join(__dirname,"..",p),"utf8");
   const urls=[...read("index.html").matchAll(/(?:href|src)="([^"]+\?v=\d+)"/g)].map(m=>m[1]);
-  assert.equal(urls.length,8);
+  assert.equal(urls.length,9);
+  assert.ok(urls.includes("workflow-engine.js?v=10"));
   assert.ok(urls.includes("receipt-parser.js?v=10"));
   for(const url of urls) assert.ok(read("sw.js").includes('"'+url+'"'));
 });
