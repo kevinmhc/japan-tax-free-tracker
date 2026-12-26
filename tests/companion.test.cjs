@@ -30,6 +30,7 @@ test("A post-customs registration can remain outstanding",()=>{
 });
 test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
   // Exercise the event handlers without requiring a browser or a real storage origin.
+  global.JTFWorkflow=require("../workflow-engine.js");
   const nodes=new Map(),handlers={};
   const get=id=>{
     if(!nodes.has(id))nodes.set(id,{id,value:"",innerHTML:"",querySelector:()=>({}),setAttribute(){},closest:()=>true,hasAttribute:()=>false});
@@ -51,6 +52,7 @@ test("Trip, purchase, departure, reconciliation, backup and merge",()=>{
       commitStore:next=>{state.store=next;return true;},render,setTab:()=>{},newId:()=>"demo",
       todayIso:()=>"2026-12-01",operatorsApi:()=>op,estimateNotes:()=>[],statusLabel:p=>p,
       estimateFor:p=>op.estimateNetRefund(p,{method:p.refundMethod,airport:state.store.airport})});
+    Object.assign(get("q-reg"),{options:[{},{},{}],previousElementSibling:{}});
     view.bind();render();
     get("jc-name").value="Kyoto";get("jc-port").value="kansai";get("jc-end").value="2026-12-08";
     submit("jc-plan");

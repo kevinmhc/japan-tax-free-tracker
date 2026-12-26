@@ -55,6 +55,66 @@ const SAMPLE = {
   }
 
   await withPage(async page => {
+    const store=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")));
+    await page.click("#tab-quick");
+    await page.fill("#q-shop","Test shop");
+    await page.fill("#q-amount","5500");
+    await page.selectOption("#q-operator","J-TaxRefund");
+    await page.click('#q-reg-guide [data-do="accounts:0"]');
+    await page.click('[data-do="setup:0"]');
+    await page.click('[data-do="accounts-close"]');
+    assert.equal(await page.inputValue("#q-shop"),"Test shop");
+    assert.equal(await page.inputValue("#q-amount"),"5500");
+    assert.equal(await page.inputValue("#q-reg"),"not_registered");
+    assert.match(await page.innerText("#q-reg-guide"),/核對呢張單/);
+    assert.equal((await store()).purchases[0].registered,false);
+    await page.selectOption("#q-reg","registered");
+    await page.selectOption("#q-operator","JapanRefund");
+    assert.equal(await page.inputValue("#q-reg"),"not_registered");
+    assert.match(await page.innerText("#q-reg-guide"),/揀收款方式/);
+    await page.selectOption("#q-operator","J-TaxRefund");
+    await page.selectOption("#q-reg","registered");
+    await page.click("#jc-quick button.jc-main");
+    await page.waitForSelector("#view-purchases:not([hidden])");
+    const saved=await store(),row=saved.purchases.find(p=>p.shop==="Test shop");
+    assert.equal(saved.checks["jtf:receipt:"+row.id].v2Workflow.linkState,"confirmed");
+    await page.click("#tab-home");
+    await page.click('[data-do="accounts"]');
+    await page.click('[data-do="setup:2"]');
+    await page.click('[data-do="renew"]');
+    await page.click("#wf-renew button");
+    assert.match(await page.innerText("#wf-accounts"),/新護照/);
+    assert.match(await page.innerText("#wf-accounts"),/Ocean 支援/);
+    assert.equal((await store()).checks["jtf:receipt:p3"].actual,800);
+    assert.ok(await page.evaluate(()=>document.querySelector("#wf-accounts").scrollWidth<=document.querySelector("#wf-accounts").clientWidth));
+    console.log("PASS setup, explicit receipt link, provider switch, renewal, 320px");
+  },320);
+
+  await withPage(async page=>{
+    await page.evaluate(()=>{
+      const key="japan-tax-free-purchases-v1", s=JSON.parse(localStorage.getItem(key));
+      s.purchases=[{...s.purchases[0],operator:"Ocean",status:"customs_done",registered:true,registrationStatus:"registered"}];
+      localStorage.setItem(key,JSON.stringify(s));
+    });
+    await page.reload();
+    await page.clock.setFixedTime(new Date("2026-12-25T10:00:00Z"));
+    await page.reload();
+    await page.click("#tab-home");
+    assert.match(await page.innerText('[data-task="p1"]'),/申請提款/);
+    await page.click('[data-task="p1"]');
+    assert.doesNotMatch(await page.innerText("#refund-0 .wf-info"),/2027-/);
+    await page.fill("#cleared-0","2026-12-21");
+    await page.click("#refund-0 .jc-main");
+    await page.waitForFunction(()=>document.querySelector("#refund-0 .wf-info").innerText.includes("2027-06-19"));
+    await page.check("#withdraw-0");
+    await page.click("#refund-0 .jc-main");
+    await page.reload();
+    await page.click("#tab-home");
+    assert.match(await page.innerText('[data-task="p1"]'),/等候入帳/);
+    console.log("PASS customs clearance and withdrawal are separate");
+  });
+
+  await withPage(async page => {
     await page.click("#tab-quick");
     await page.waitForSelector("#q-reg");
     const options = await page.locator("#q-reg option").allTextContents();
@@ -63,15 +123,15 @@ const SAMPLE = {
     const reg = await page.locator("#q-reg").boundingBox();
     assert.ok(reg.y > company.y, "registration selector sits below refund company");
     await page.selectOption("#q-operator", "J-TaxRefund");
-    await page.waitForFunction(() => document.getElementById("q-reg-guide").innerText.includes("需要登記"));
+    await page.waitForFunction(() => document.getElementById("q-reg-guide").innerText.includes("已有帳戶"));
     const guide = await page.locator("#q-reg-guide").innerText();
-    assert.match(guide, /2027-|180/);
-    assert.match(guide, /官方登記入口/);
-    assert.match(guide, /收據交易 QR/);
+    assert.match(guide, /限期|已過期/);
+    assert.match(guide, /官方入口/);
+    assert.match(guide, /帳戶設定/);
     await page.selectOption("#q-operator", "");
     await page.waitForFunction(() => document.getElementById("q-reg-guide").innerText.includes("請查收據"));
     await page.selectOption("#q-operator", "Global Blue");
-    await page.waitForFunction(() => document.getElementById("q-reg-guide").innerText.includes("視情況而定"));
+    await page.waitForFunction(() => document.getElementById("q-reg-guide").innerText.includes("向店員確認"));
     console.log("PASS Quick Add shows registration selector and contextual guidance");
   });
 
@@ -85,8 +145,8 @@ const SAMPLE = {
     await page.waitForSelector("#reg-guide-root:not([hidden])");
     const modal = await page.locator("#reg-guide-root").innerText();
     assert.match(modal, /J-TaxRefund/);
-    assert.match(modal, /官方登記入口/);
-    assert.match(modal, /標記為已登記/);
+    assert.match(modal, /官方入口/);
+    assert.match(modal, /我喺帳戶見到呢張單/);
     assert.match(modal, /稍後提醒我/);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")).purchases.find(p => p.shop === "Matsumoto"));
     assert.equal(before.registrationStatus, "not_registered");
@@ -107,10 +167,11 @@ const SAMPLE = {
     await page.click("#tab-home");
     const home = await page.locator("#view-home").innerText();
     assert.match(home, /待辦/);
-    assert.match(home, /尚未登記|不確定/);
+    assert.match(home, /已有帳戶/);
     assert.match(home, /待補公司/);
-    assert.match(home, /已登記/);
-    await page.locator('#view-home [data-do^="reg-mark:"]').first().click();
+    assert.equal(await page.locator("#view-home [data-task]").count(),2);
+    await page.click('#view-home [data-task="p1"]');
+    await page.click("#reg-guide-mark");
     await page.waitForFunction(() => {
       const row = JSON.parse(localStorage.getItem("japan-tax-free-purchases-v1")).purchases.find(p => p.id === "p1");
       return row.registrationStatus === "registered" && row.registered === true;
@@ -123,7 +184,7 @@ const SAMPLE = {
     const row = page.locator('.purchase-card[data-id="p1"]');
     const text = await row.innerText();
     assert.match(text, /UNIQLO/);
-    assert.match(text, /未登記/);
+    assert.match(text, /待核對/);
     assert.equal(await row.locator(".purchase-chevron").count(), 1);
     assert.equal(await row.locator(".status-pill, .est-badge, .purchase-more").count(), 0);
     await page.locator('.purchase-card[data-id="p3"]').click();

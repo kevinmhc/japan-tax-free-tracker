@@ -6,7 +6,7 @@
   const profilesKey = "jtf:operator-profiles";
   const eventsKey = "jtf:passport-events";
   const ids = new Map([
-    ["J-TaxRefund", "j-taxrefund"], ["JPrefund", "jprefund"], ["JapanRefund", "japanrefund"],
+    ["J-TaxRefund", "j-taxrefund"], ["Don Quijote/PPIH","j-taxrefund"], ["JPrefund", "jprefund"], ["JapanRefund", "japanrefund"],
     ["Ocean", "ocean"], ["PIE VAT", "pie-vat"], ["Global Blue", "global-blue"],
     ["GTF-Planet", "gtf-planet"], ["WAmazing", "wamazing"], ["SAMURAI TAX", "samurai-tax"]
   ]);
@@ -125,7 +125,7 @@
     switch (id) {
       case "j-taxrefund":
       case "ocean": {
-        if (!ready && !done) return action("check_setup", due || (id === "j-taxrefund" ? add(date,180) : null));
+        if (!ready && !done && linkState !== "confirmed") return action("check_setup", due || (id === "j-taxrefund" ? add(date,180) : null));
         if (id === "j-taxrefund" && ready) {
           const recent = [profile.lastProviderLoginAt,profile.lastTrackerConfirmedAt]
             .some(d => day(d) && d <= today && add(d,0,18) > today);
@@ -160,7 +160,7 @@
   function forPurchase(p, checks, today) {
     return nextActionFor(p, checks["jtf:receipt:" + p.id], checks[profilesKey], checks[eventsKey], today);
   }
-  const api = {setProfile, renewPassport, mergeSetup, nextActionFor, forPurchase};
+  const api = {providerId:name=>ids.get(name), setProfile, renewPassport, mergeSetup, nextActionFor, forPurchase};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JTFWorkflow = api;
 })(globalThis);

@@ -310,3 +310,22 @@ body:has(#view-quick:not([hidden])) #tab-operators { display:none }
 }
 #q-receipt textarea { min-height:88px; resize:vertical }
 #q-photo-note { color:var(--warning); font-weight:600 }
+
+/* Provider actions */
+#wf-accounts{box-sizing:border-box;width:min(420px,calc(100% - 28px));max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:0 18px 18px;background:var(--bg);color:var(--label);border:1px solid var(--separator);border-radius:22px;line-height:1.45}
+#wf-accounts::backdrop{background:#06141899}
+#wf-accounts header,#wf-accounts section div,.wf-info>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#wf-accounts header{position:sticky;top:0;background:var(--bg);padding:8px 0}
+#wf-accounts h2{font-size:17px;margin:0}
+#wf-accounts section{padding:14px 0 8px;margin-top:10px;border-top:1px solid var(--separator)}
+#wf-accounts p,#wf-accounts small,.wf-info small{color:var(--secondary);font-size:14px;margin:4px 0;display:block}
+#wf-accounts button,#wf-accounts a,.wf-info a,.wf-info button.wf-link{display:inline-flex;align-items:center;width:auto;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+#wf-accounts .wf-link,.wf-info button.wf-link{background:none;border:0;color:var(--accent);padding:0}
+#wf-accounts input{display:block;width:100%;box-sizing:border-box;min-width:0;min-height:44px;margin:8px 0}
+.wf-info{border-radius:14px;background:var(--accent-soft);padding:12px 14px;line-height:1.45;font-size:14px;color:var(--label);margin:10px 0}
+.wf-info a{padding:0;text-decoration:none}
+.jc .wf-task{display:grid;gap:4px;position:relative;padding:12px 22px 2px 0;text-align:left;border:none;border-radius:0;border-top:1px solid var(--separator);background:none;color:var(--label)}
+.jc .wf-task:after{content:"›";position:absolute;right:0;top:35%;font-size:20px;color:var(--accent)}
+.jc .wf-task span{color:var(--secondary);font-weight:400}
+.jc .wf-task small{color:var(--accent)}
+#reg-guide-root .modal{max-height:85dvh;overflow:auto;background:var(--bg)}

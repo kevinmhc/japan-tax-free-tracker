@@ -125,3 +125,19 @@ test("newer renewal survives merge in either direction without undoing a later c
   for (const checks of [mergeSetup(ready,renewal),mergeSetup(renewal,ready)])
     assert.equal(next({},checks).kind,"check_purchase_link");
 });
+
+test("Don Quijote uses the same account but a separate purchase confirmation",()=>{
+  assert.equal(next({operator:"Don Quijote/PPIH"},ready).kind,"check_purchase_link");
+  assert.equal(next({operator:"Don Quijote/PPIH"},workflow({operator:"J-TaxRefund",linkState:"confirmed"})).kind,"check_setup");
+});
+test("setup-only backups import without requiring a first trip or receipt",()=>{
+  const original=global.JTFWorkflow;
+  try {
+    global.JTFWorkflow=require("../workflow-engine.js");
+    const backup=app.exportPayload({purchases:[],checks:ready});
+    const imported=app.parseImport(JSON.stringify(backup));
+    assert.ok(imported.ok);
+    assert.deepEqual(imported.extras.checks,ready);
+    assert.equal(app.parseImport('{"purchases":[],"checks":{}}').ok,false);
+  } finally {global.JTFWorkflow=original;}
+});

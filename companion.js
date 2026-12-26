@@ -48,26 +48,107 @@
       const apiOp = operatorsApi();
       return apiOp.registrationGuide ? apiOp.registrationGuide(name || "Other") : null;
     }
-    function guideHtml(name, date) {
-      const g = guideFor(name);
-      if(!g) return "";
-      const apiOp = operatorsApi();
-      const due = apiOp.registrationDeadline ? apiOp.registrationDeadline(date, name==="Other"?"":name) : "";
-      const req = {
-        required:l("需要登記","Registration required"),
-        optional_or_conditional:l("視情況而定","Optional or conditional"),
-        unverified:l("未確認","Unverified"),
-        not_required:l("唔使另外網上登記","No separate online registration")
-      }[g.requirement] || g.requirement;
-      const deadline = due || (isEn()?g.deadlineText.en:g.deadlineText.zh);
-      const links = (g.entryPoints||[]).map(ep=>{
-        const label = apiOp.entryLabel ? apiOp.entryLabel(ep.type, isEn()) : ep.type;
-        if(!ep.url) return `<p class="reg-entry"><span class="entry-type" data-entry="${e(ep.type)}">${e(label)}</span></p>`;
-        return `<p class="reg-entry"><span class="entry-type" data-entry="${e(ep.type)}">${e(label)}</span> <a class="reg-official-link" href="${e(ep.url)}" target="_blank" rel="noopener noreferrer">${e(ep.url)}</a></p>`;
-      }).join("");
-      return `<p class="reg-badge" data-requirement="${e(g.requirement)}">${e(req)}</p>
-        <p>${l("登記期限","Registration deadline")} · ${e(deadline)}</p>
-        <p>${e(isEn()?g.nextStep.en:g.nextStep.zh)}</p>${links}`;
+    const wf = root.JTFWorkflow;
+    const accountNames = ["J-TaxRefund","JPrefund","Ocean"];
+    const jpDay = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const accountName = name => name==="Don Quijote/PPIH" ? "J-TaxRefund" : name;
+    const account = name => checks()["jtf:operator-profiles"]?.[wf.providerId(name)];
+    const decision = p => wf.forPurchase(p,checks(),jpDay());
+    const companyTitle = () => l("我的退稅公司","My refund companies");
+    function guidance(kind) {
+      const copy = {
+        check_setup:["首次使用？開戶並設定收款方式。已有帳戶可直接確認設定。","Set up your account and payout method, or confirm your existing setup."],
+        check_purchase_link:["登入核對呢張單，已列出就唔使再登記。","Check your purchases. No need to register again if listed."],
+        check_account_activity:["登入確認帳戶仍可用，再核對收據。","Check that your account is active and look for this receipt."],
+        check_or_add_purchase:["登入查收據。搵唔到就掃收據 QR 或輸入交易編號。","Look for this receipt. If missing, scan its QR or enter the transaction ID."],
+        choose_receipt_method:["登入為呢張單揀收款方式，確認前請核對。","Choose and check a payout method for this receipt."],
+        check_store_method:["向店員確認收款方式，未設定就跟收據指示。","Check the payout method with the store or follow the receipt."],
+        submit_in_store:["今日喺店內用 PIE VAT 提交收據。","Submit in PIE VAT at the store today."],
+        check_missed_submission:["已過即日提交時間。如當日未提交，請聯絡店舖。","If you missed same-day submission, contact the store."],
+        request_withdrawal:["海關已放行，請到退稅公司申請提款。","Customs cleared. Request a withdrawal with the provider."],
+        complete_customs:["離境時帶齊貨品及護照辦理海關核對。","Bring your goods and passport to customs on departure."],
+        track_refund:["等候入帳，收到後記低實收金額。","Record the actual amount when the refund arrives."],
+        record_amount:["補回實收金額。","Enter the amount received."],
+        complete:["已記錄實收金額。","Refund recorded."],
+        check_cash_collection:["核對現金櫃位同領取安排。","Check the cash counter and collection instructions."],
+        resolve_failed_refund:["退款失敗，請聯絡退稅公司。","Refund failed. Contact the provider."],
+        check_refund_application:["按收據指示查核退稅申請。","Check the refund application using your receipt."],
+        check_receipt:["請查收據上嘅退稅公司或掃描收據 QR。","Check the provider on the receipt or scan its QR."],
+        check_wallet:["按收據指示確認電子錢包領款安排。","Check wallet claim instructions on the receipt."],
+        check_order:["到 WAmazing 訂單查看退稅安排。","Check your WAmazing order for refund instructions."],
+        create_new_account:["已換護照，請用新護照開新帳戶。","Create a new account with your renewed passport."],
+        update_in_account:["請登入原有帳戶更新護照。","Update your passport in your existing account."],
+        contact_support_no_duplicate:["換護照後請聯絡 Ocean 支援，唔好重複開戶。","Contact Ocean support after renewal. Do not open a duplicate account."],
+        find_purchase:["核對收據同店舖資料，仍搵唔到就聯絡退稅公司。","Check the store and receipt, then contact the provider if still missing."]
+      };
+      return l(...(copy[kind]||copy.check_receipt));
+    }
+    function portal(name) {
+      const entries=guideFor(name)?.entryPoints || [];
+      const url=(entries.find(x=>x.type==="registration_portal") || entries.find(x=>x.url))?.url;
+      if(!/^https:\/\//.test(url) || !name || name==="Other") return "";
+      return `<a class="reg-official-link" href="${e(url)}" target="_blank" rel="noopener noreferrer">${l("官方入口","Official site")}</a>`;
+    }
+    function dueText(due) {
+      return due ? (due<jpDay()?l("已過期","Overdue"):l("限期","Due"))+" · "+due : "";
+    }
+    function workflowInfo(p,quick=false) {
+      const a=decision(p);
+      const setup=accountNames.includes(accountName(p.operator));
+      const ready=account(p.operator)?.accountStatus==="ready" && !account(p.operator)?.passportActionNeeded;
+      const external=!["complete","complete_customs","record_amount","track_refund"].includes(a.kind);
+      return `<div class="wf-info"><strong>${e(guidance(a.kind))}</strong>
+        ${a.due?`<small>${e(dueText(a.due))}</small>`:""}
+        <div>${external?portal(p.operator):""}
+        ${setup && (quick || external)?btn("accounts:"+accountNames.indexOf(accountName(p.operator)),ready?l("已設定帳戶","Account set up"):l("帳戶設定","Account setup"),"wf-link"):""}</div></div>`;
+    }
+    function openAccounts(index) {
+      const dialog=$("wf-accounts");
+      const cards=accountNames.map((name,i)=>{
+        const p=account(name)||{};
+        const ready=p.accountStatus==="ready" && !p.passportActionNeeded;
+        return `<section><b>${name}</b>
+          <p>${p.passportActionNeeded?e(guidance(p.passportActionNeeded)):ready?l("已設定帳戶及收款方式","Account and payout set up"):l("尚未確認設定","Setup not confirmed")}</p>
+          <div>${portal(name)}${btn("setup:"+i,ready?l("取消確認","Reset"):l("我已完成設定","I’m set up"),"btn-chip")}</div></section>`;
+      });
+      if(cards[index]) cards.unshift(...cards.splice(index,1));
+      dialog.innerHTML=`<header><h2 id="wf-title">${companyTitle()}</h2>${btn("accounts-close",l("完成","Done"),"wf-link")}</header>
+        <small>${l("完成護照驗證同收款設定後先確認。只記喺本機，跨行程使用。","Confirm after checking your passport and payout setup. Saved across trips on this device.")}</small>
+        ${cards.join("")}${btn("renew",l("我換咗護照","I renewed my passport"),"wf-link")}
+        <form id="wf-renew" hidden>${field(l("換證日期","Renewal date"),"wf-date",jpDay(),`type="date" required max="${jpDay()}"`)}
+        <button class="btn-primary">${l("確認換證日期","Confirm renewal date")}</button></form>`;
+      if(!dialog.open) dialog.showModal();
+      dialog.scrollTop=0;
+    }
+    function updateAccounts(nextChecks,index) {
+      const next=cloneStore(state.store);
+      next.checks=nextChecks;
+      const drafts=Array.from(document.querySelectorAll("[data-refund] [data-dirty]"))
+        .map(input=>({id:input.id,value:input.value,checked:input.checked}));
+      if(!save(next)) return;
+      for(const field of drafts) {
+        const input=$(field.id);
+        if(input) { input.value=field.value; input.checked=field.checked; input.dataset.dirty=""; }
+      }
+      openAccounts(index);
+      if(guidePurchaseId) showRegGuide(state.store.purchases.find(p=>p.id===guidePurchaseId));
+    }
+    function workflowQueue(list) {
+      const tasks=list.map((p,i)=>({p,i,a:decision(p)})).filter(({a})=>a.kind!=="complete");
+      const priority=({a})=>a.kind==="submit_in_store"?"0":a.kind==="resolve_failed_refund"?"1":a.due|| (a.kind==="request_withdrawal"?"3":"9");
+      tasks.sort((x,y)=>priority(x).localeCompare(priority(y)));
+      const cards=tasks.map(({p,i,a})=>{
+        const missing=unknownOp(p)&&a.kind==="check_receipt";
+        const label=missing?l("待補公司","Add provider"):guidance(a.kind);
+        const action=missing?"reg-company":a.kind==="complete_customs"?"checklist":
+          ["record_amount","track_refund","request_withdrawal","resolve_failed_refund"].includes(a.kind)?"refund-row":"reg-guide";
+        return `<button type="button" class="wf-task" data-task="${e(p.id)}" data-do="${action}:${i}">
+          <b>${e(p.shop)}${missing?"":" · "+e(p.operatorOther||p.operator)}</b>
+          <span>${e(label)}</span>${a.due?`<small>${e(dueText(a.due))}</small>`:""}</button>`;
+      });
+      return (cards.length?panel(l("待辦","To do")+" · "+cards.length,cards.slice(0,3).join("")+
+        (cards.length>3?`<details><summary>${l("其餘","More")} · ${cards.length-3}</summary>${cards.slice(3).join("")}</details>`:"")):"")+
+        btn("accounts",companyTitle()+"  ›","wf-hub");
     }
     let guidePurchaseId = "";
     function closeRegGuide() {
@@ -81,11 +162,15 @@
       guidePurchaseId=p.id;
       const name = unknownOp(p) ? "" : (p.operator==="Other"?p.operatorOther:p.operator);
       $("reg-guide-title").textContent = name || l("未知退稅公司","Unknown provider");
-      body.innerHTML = `<p>${e(p.shop)}</p>` + guideHtml(name || "Other", p.date);
-      if($("reg-guide-mark")) $("reg-guide-mark").textContent=l("標記為已登記","Mark as registered");
+      body.innerHTML = `<p>${e(p.shop)} · ${yen(p.amount)}</p>` + workflowInfo(p);
+      const mark=$("reg-guide-mark");
+      const kind=decision(p).kind;
+      mark.hidden=["check_receipt","check_cash_collection","check_order","check_wallet","resolve_failed_refund","create_new_account","contact_support_no_duplicate","update_in_account","complete_customs","track_refund","record_amount","complete","request_withdrawal"].includes(kind);
+      mark.textContent=autoLink(p.operator)?l("我喺帳戶見到呢張單","I see this receipt in my account"):l("呢張單已辦妥","I've completed this receipt");
       if($("reg-guide-later")) $("reg-guide-later").textContent=l("稍後提醒我","Remind me later");
       rootEl.hidden=false;
     }
+    const autoLink = name => accountName(name)==="J-TaxRefund" || name==="Ocean";
     function shouldGuide(p) {
       return unknownOp(p) || regOf(p)==="not_registered" || regOf(p)==="unsure";
     }
@@ -189,14 +274,29 @@
       if(p.scannedUrl && next.purchases.some(r=>r.id!==p.id && r.scannedUrl===p.scannedUrl)
          && !confirm(l("已有相同 QR 網址。仍然儲存？","Same QR URL found. Save anyway?"))) return false;
       const m={...receipt(next.checks,p.id)};
+      if(m.v2Workflow) m.v2Workflow={...m.v2Workflow};
       markAssignment(m,p,manualTrip||unassignedDate===p.date);
       if(old?.status==="refund_received" && p.status!=="refund_received" && valid(m.actual)) {
         if(!confirm(l("改狀態會清除已記錄嘅實收。繼續？","Changing status clears the recorded amount. Continue?"))) return false;
         delete m.actual;
       }
+      if(old?.status==="customs_done" && !done(p) && m.v2Workflow) {
+        delete m.v2Workflow.customsDoneAt;
+        delete m.v2Workflow.withdrawalState;
+        delete m.v2Workflow.withdrawnAt;
+      }
+      if(old && (old.operator!==p.operator || old.operatorOther!==p.operatorOther)) {
+        delete m.v2Workflow;
+        if(p.status!=="refund_received") {
+          p.registrationStatus="unsure";
+          p.registrationExplicit=true;
+          p.registered=false;
+          if(p.status==="registered") p.status="not_registered";
+        }
+      }
       if(!old && receiptPhoto) m.photo=receiptPhoto;
       if(p.status==="customs_done") {
-        m.pending=el.registeredNo.checked;
+        m.pending=old && old.operator!==p.operator ? true : el.registeredNo.checked;
         p.registered=!m.pending;
       } else delete m.pending;
       if(p.operator!=="Other" || p.operatorOther!=="…") delete m.draft;
@@ -283,7 +383,7 @@
       if(m.failed) out.push(l("退款失敗，聯絡退稅公司","Failed · contact provider"));
       if(m.draft) out.push(l("補退稅公司","Add provider"));
       if(m.missing) out.push(l("商品不齊，整單有風險","Missing goods · entire receipt at risk"));
-      if(needsRegistration(p)) out.push((p.operatorDeadline && daysUntil(p.operatorDeadline)<0?l("已過登記期限","Registration overdue"):l("待登記","Register"))+(p.operatorDeadline?" · "+p.operatorDeadline:""));
+
       if(!done(p) && ((dep && dep>customsDeadline(p.date)) || daysUntil(customsDeadline(p.date))<0))
         out.push(l("超出海關期限","Outside customs window"));
       if(typeof m.due==="string" && daysUntil(m.due)<0) out.push(l("已過跟進日","Follow-up overdue"));
@@ -305,47 +405,18 @@
         `<small>${l("可估算","Estimated")} ${net.length}/${list.length} · ${l("未計未知費用","Excludes unknown fees")}${partial?l("，含概約金額"," · partial"):""}</small>`;
     }
     function home(list) {
-      if(firstVisit()) return welcome();
+      if(firstVisit()) return welcome()+workflowQueue([]);
       const spent=list.reduce((a,p)=>a+p.amount,0),budget=Number(current().budget);
       const actual=list.filter(p=>p.receivedYen!=null);
       const actions=list.map((p,i)=>({p,i,w:risks(p)})).filter(x=>x.w.length);
       const shops=new Map();
       list.forEach(p=>shops.set(p.shop,(shops.get(p.shop)||0)+p.amount));
-      const outstanding=list.filter(p=>p.status!=="refund_received" && (regOf(p)==="not_registered" || regOf(p)==="unsure"));
-      const unknown=list.filter(p=>unknownOp(p) || receipt(checks(),p.id).draft);
-      const dueSoon=list.filter(p=>{
-        if(p.status==="refund_received") return false;
-        const customs=daysUntil(customsDeadline(p.date));
-        const regDue=p.operatorDeadline && (regOf(p)==="not_registered" || regOf(p)==="unsure") ? daysUntil(p.operatorDeadline) : null;
-        return (customs<=14) || (regDue!=null && regDue<=14);
-      });
-      const doneReg=list.filter(p=>regOf(p)==="registered").length;
-      const taskCard=(p,i,label,actions)=>`<div class="jc-task" data-task="${e(p.id)}"><div><b>${e(p.shop)}</b><small>${e(label)}</small></div><div class="jc-task-actions">${actions}</div></div>`;
-      const tasks = (outstanding.length||unknown.length||dueSoon.length) ?
-        panel(l("待辦","To do"),
-          outstanding.map(p=>{
-            const i=list.indexOf(p);
-            return taskCard(p,i,regOf(p)==="unsure"?l("不確定","Unsure"):l("尚未登記","Not registered"),
-              btn("reg-guide:"+i,l("登記指引","Registration guide"))+btn("reg-mark:"+i,l("標記為已登記","Mark as registered")));
-          }).join("")+
-          unknown.map(p=>{
-            const i=list.indexOf(p);
-            return taskCard(p,i,l("待補公司","Add company"), btn("reg-company:"+i,l("補退稅公司","Set refund company")));
-          }).join("")+
-          dueSoon.map(p=>{
-            const i=list.indexOf(p);
-            const bits=[];
-            if(p.operatorDeadline && daysUntil(p.operatorDeadline)<=14) bits.push((daysUntil(p.operatorDeadline)<0?l("已過登記期限","Registration overdue"):l("登記期限將近","Registration due"))+" · "+p.operatorDeadline);
-            if(daysUntil(customsDeadline(p.date))<=14) bits.push((daysUntil(customsDeadline(p.date))<0?l("已過海關期限","Customs overdue"):l("海關期限將近","Customs due"))+" · "+customsDeadline(p.date));
-            return taskCard(p,i,bits.join(" · "), btn("reg-guide:"+i,l("查看","Open")));
-          }).join("")+
-          `<p class="jc-reg-summary">${l("已登記","Registered")} ${doneReg}/${list.length}</p>`
-        ) : (list.length?panel(l("待辦","To do"),`<p class="jc-reg-summary">${l("已登記","Registered")} ${doneReg}/${list.length}</p>`):"");
+      const tasks=workflowQueue(list);
       return tasks+`<section class="jc-hero"><span>JAPAN &nbsp; / &nbsp; TAX FREE</span>
         <h2>${l("預計退款","Estimated refunds")}</h2><strong>${summary(list)}</strong>
         <div class="jc-grid"><div>${l("總消費","Spent")}<b>${yen(spent)}</b></div><div>${l("確認實收","Received")} · ${actual.length}/${list.length}<b>${actual.length?yen(actual.reduce((a,p)=>a+p.receivedYen,0)):"—"}</b></div></div></section>
         <div class="jc-grid">${btn("quick",l("＋ 快速記錄","＋ Quick add"),"jc-main")}${btn("calculator",l("計實付價","True price"))}</div>`+
-        panel(l("下一步","Next steps")+(actions.length?" · "+actions.length:""),actions.length?actions.map(({p,i,w})=>btn("review:"+i,p.shop+" · "+w.slice(0,2).join(" · "),"jc-line")).join(""):
+        panel(l("其他提醒","Other reminders")+(actions.length?" · "+actions.length:""),actions.length?actions.map(({p,i,w})=>btn("review:"+i,p.shop+" · "+w.slice(0,2).join(" · "),"jc-line")).join(""):
           (list.length?btn("checklist",l("查看離境清單","Review departure")):l("先開行程，或者直接記低第一張收據。","Plan a trip or enter your first receipt.")))+
         panel(l("購物分析","Spending"),(budget>0?`<progress max="${budget}" value="${spent}"></progress><b>${l("預算","Budget")} ${yen(budget)} · ${spent>budget?l("超支","Over"):l("餘額","Left")} ${yen(Math.abs(budget-spent))}</b>`:"")+
           [...shops].sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="jc-row"><span>${e(n)}</span><b>${yen(v)}</b></div>`).join("")+
@@ -879,6 +950,8 @@
       next.purchases.push(p);
       next.checks[key(p.id)]=operator?{}:{draft:true};
       if(receiptPhoto) next.checks[key(p.id)].photo=receiptPhoto;
+      if(autoLink(operator) && registrationStatus==="registered")
+        next.checks[key(p.id)].v2Workflow={operator,linkState:"confirmed"};
       markAssignment(next.checks[key(p.id)],p,val("q-trip").startsWith(":")||creatingTrip||quickManualTrip);
       if(save(next)) {
         clearReceiptDraft();
@@ -893,8 +966,15 @@
       const box=$("q-reg-guide");
       if(!box) return;
       const operator=val("q-operator");
-      const name=!operator || operator==="Other" ? "Other" : operator;
-      box.innerHTML=guideHtml(name, val("q-date")||todayIso());
+      const automatic=autoLink(operator);
+      const select=$("q-reg");
+      const labels=automatic?[l("未核對","Not checked"),l("帳戶已列出","Listed in account"),l("不確定","Unsure")]:
+        [l("尚未登記","Not registered"),l("已登記","Registered"),l("不確定","Unsure")];
+      Array.from(select.options).forEach((opt,i)=>opt.textContent=labels[i]);
+      select.previousElementSibling.textContent=automatic?l("呢張單","This receipt"):l("登記狀態","Registration status");
+      const p={operator,date:val("q-date")||todayIso(),registrationStatus:select.value};
+      box.innerHTML=!operator?l("請查收據上嘅退稅公司。","Check the provider on your receipt."):
+        automatic && select.value==="registered"?l("已核對，離境時記得辦理海關手續。","Checked. Complete customs on departure."):workflowInfo(p,true);
     }
     function inbox(list) {
       const outstanding=list.filter(p=>p.status!=="refund_received" && !receipt(checks(),p.id).failed);
@@ -905,9 +985,13 @@
           const delta=x=>(x<0?"−":"+")+yen(Math.abs(x));
           const gap=a!=null&&est.known&&est.netMin!=null ? l("差額 ","Difference ")+delta(a-est.netMax)+(est.netMax!==est.netMin?" … "+delta(a-est.netMin):""):"";
           const pending=p.status==="customs_done";
+          const withdrawal=pending && ["Ocean","PIE VAT"].includes(p.operator);
           return `<form id="refund-${i}" class="jc-box" data-refund="${i}">
             <h2>${e(p.shop)} · ${e(m.failed?l("退款失敗","Failed"):statusLabel(p.status))}</h2>
             <small>${e(p.date)} · ${e(p.trip)} · ${e(m.draft?l("待補退稅公司","Add provider"):(p.operatorOther||p.operator))} · ${yen(p.amount)}</small>
+            ${p.status==="refund_received"?"":workflowInfo(p)}
+            ${withdrawal?`${field(l("海關放行日（選填）","Customs cleared on (optional)"),"cleared-"+i,m.v2Workflow?.customsDoneAt,`type="date" min="${e(p.date)}" max="${jpDay()}"`)}
+            <label class="jc-check"><input type="checkbox" id="withdraw-${i}" ${m.v2Workflow?.withdrawalState==="submitted"?"checked":""}>${l("已向退稅公司申請提款","Withdrawal requested")}</label>`:""}
             <p>${l("預計","Estimate")} ${est.known?range(est.netMin,est.netMax):"—"} ${e(gap)}</p>
             <details><summary>${l("費用詳情","Fee details")}</summary><small>${e(estimateNotes(est).join(" "))}</small></details>
             <b>${e(risks(p).join(" · "))}</b>
@@ -924,11 +1008,18 @@
       const p=visibleRows[i],next=cloneStore(state.store);
       const m={...receipt(next.checks,p.id),since:val("since-"+i),due:val("due-"+i),
         pending:!!$("pending-"+i)?.checked,missing:$("missing-"+i).checked,failed:$("failed-"+i).checked};
+      if(p.status==="customs_done" && $("withdraw-"+i) && ["Ocean","PIE VAT"].includes(p.operator)) {
+        const submitted=$("withdraw-"+i).checked;
+        m.v2Workflow={...m.v2Workflow,operator:p.operator,customsDoneAt:val("cleared-"+i)||null,
+          withdrawalState:submitted?"submitted":"pending"};
+        if(!submitted) delete m.v2Workflow.withdrawnAt;
+      }
       const a=val("actual-"+i);
       if((m.since && m.due && m.since>m.due) || (a && (!valid(+a)||m.failed||m.pending)) || (m.failed&&p.status==="refund_received"))
         return alert(l("請檢查日期、退款狀態及實收整數","Check dates, status and whole yen amount"));
-      if(p.status==="customs_done") {
-        next.purchases=next.purchases.map(x=>x.id===p.id?{...x,registered:!m.pending}:x);
+      if(p.status==="customs_done" && m.pending!==!!receipt(checks(),p.id).pending) {
+        next.purchases=next.purchases.map(x=>x.id===p.id?{...x,registered:!m.pending,
+          registrationExplicit:true,registrationStatus:m.pending?"not_registered":"registered"}:x);
       }
       if(a) {
         m.actual=+a;
@@ -1084,6 +1175,13 @@
       },true);
       document.addEventListener("submit",ev=>{
         const f=ev.target;
+        if(f.id==="wf-renew") {
+          ev.preventDefault();
+          const date=val("wf-date");
+          if(date && date<=jpDay() && confirm(l("確認更新換證日期？舊交易會保留。","Update renewal date? Existing purchases will be kept.")))
+            updateAccounts(wf.renewPassport(checks(),date));
+          return;
+        }
         if(!f.closest(".jc")) return;
         ev.preventDefault();
         if(f.id==="jc-plan") saveTrip();
@@ -1091,13 +1189,13 @@
         if(f.hasAttribute("data-refund")) reconcile(+f.dataset.refund);
       });
       if($("reg-guide-mark")?.addEventListener) $("reg-guide-mark").addEventListener("click",()=>{
-        if(guidePurchaseId && applyRegistrationStatus) applyRegistrationStatus(guidePurchaseId,"registered");
+        if(guidePurchaseId && applyRegistrationStatus) applyRegistrationStatus(guidePurchaseId,"registered",true);
         closeRegGuide();
       });
       if($("reg-guide-later")?.addEventListener) $("reg-guide-later").addEventListener("click",closeRegGuide);
       if($("reg-guide-backdrop")?.addEventListener) $("reg-guide-backdrop").addEventListener("click",closeRegGuide);
       document.addEventListener("change",ev=>{
-        if(ev.target.id==="q-operator") { $("q-other").hidden=ev.target.value!=="Other"; paintQuickGuide(); }
+        if(ev.target.id==="q-operator") { $("q-reg").value="not_registered"; $("q-other").hidden=ev.target.value!=="Other"; paintQuickGuide(); }
         if(ev.target.id==="q-reg" || ev.target.id==="q-date") paintQuickGuide();
         if(ev.target.id==="q-trip") {
           quickManualTrip=String(ev.target.value).startsWith(":")||ev.target.value===NEW_TRIP_QUICK;
@@ -1159,6 +1257,17 @@
         const action=ev.target.closest("[data-do]")?.dataset.do;
         if(!action) return;
         const [a,k]=action.split(":"),p=visibleRows[+k];
+        if(a==="accounts") return openAccounts(+k);
+        if(a==="accounts-close") return $("wf-accounts").close();
+        if(a==="renew") { $("wf-renew").hidden=false; $("wf-date").focus(); return; }
+        if(a==="setup") {
+          const name=accountNames[+k],profile=account(name);
+          const ready=profile?.accountStatus==="ready" && !profile.passportActionNeeded;
+          const values={accountStatus:ready?"unknown":"ready",passportVerified:ready?null:true,
+            refundDestinationReady:ready?null:true,lastTrackerConfirmedAt:ready?null:jpDay(),passportActionNeeded:null};
+          return updateAccounts(wf.setProfile(checks(),wf.providerId(name),values),+k);
+        }
+        if(a==="refund-row") { setTab("inbox"); $("refund-"+k).scrollIntoView({block:"center"}); return; }
         if(a==="trips") setTab("trips");
         if(a==="plan"||a==="start-trip"||a==="new-trip") openPlan();
         if(a==="cancel-trip") $("plan-slot").innerHTML="";
@@ -1176,7 +1285,7 @@
         if(a==="edit") edit(p);
         if(a==="customs") confirmCustoms(+k);
         if(a==="reg-guide") { showRegGuide(p); return; }
-        if(a==="reg-mark") { if(applyRegistrationStatus) applyRegistrationStatus(p.id,"registered"); return; }
+
         if(a==="reg-company") { edit(p); return; }
         if(a==="review") {
           if(receipt(checks(),p.id).draft && p.status!=="refund_received") edit(p);
@@ -1225,6 +1334,6 @@
         if(n!=="trips") $("tab-"+n).setAttribute("aria-selected",String(name===n));
       }
     }
-    return {fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit,keepReceiptExtras,validateNewTrip,readNewTrip,applyNewTrip};
+    return {workflowInfo,decision,autoLink,fileReceipts,isDraft:id=>receipt(checks(),id).draft===true,newTripSelected,editorTrip,suggestedTrip,fillEditorTrip,updateEditorTrip,revealPurchase,profileFor,pending:id=>receipt(checks(),id).pending===true,tab:name=>names.includes(name),bind,show,draw,rows,active,checkKey,syncTrip,mergeTrips,mergeRow,remove,beforeEdit,keepReceiptExtras,validateNewTrip,readNewTrip,applyNewTrip};
   };
 })(typeof window==="undefined"?globalThis:window);

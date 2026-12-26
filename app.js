@@ -277,6 +277,8 @@
 
   function registrationLabel(p) {
     if (unknownProvider(p)) return t("reg.needCompany");
+    if (companion && companion.autoLink(p.operator) && p.status!=="refund_received")
+      return companion.decision(p).linkState==="confirmed" ? (isEn()?"Listed":"已核對") : (isEn()?"Check receipt":"待核對");
     var reg = registrationStatusOf(p);
     if (reg === "registered") return t("reg.registered");
     if (reg === "unsure") return t("reg.unsure");
@@ -931,7 +933,8 @@
       }
       else skipped += 1;
     }
-    if (!purchases.length && !(list.length === 0 && data.checks && Array.isArray(data.checks["jtf:trips"]) && data.checks["jtf:trips"].length)) {
+    var setupOnly = !list.length && global.JTFWorkflow && Object.keys(global.JTFWorkflow.mergeSetup({},data.checks)).length;
+    if (!purchases.length && !setupOnly && !(list.length === 0 && data.checks && Array.isArray(data.checks["jtf:trips"]) && data.checks["jtf:trips"].length)) {
       return { ok: false, error: "import.errorNone", skipped: skipped };
     }
     var extras = {};
@@ -1617,7 +1620,7 @@
     if (p.status !== "customs_done" && p.status !== "refund_received") {
       warnings.push(t("purchase.customs", { date: formatDisplayDate(customsDeadline(p.date)) }));
     }
-    if (needsRegistration(p)) {
+    if (needsRegistration(p) && !companion.autoLink(p.operator) && p.status!=="refund_received") {
       warnings.push(p.operatorDeadline
         ? t("purchase.register", { date: formatDisplayDate(p.operatorDeadline) })
         : t("purchase.needRegister"));
@@ -1641,59 +1644,38 @@
     return rows.join("");
   }
 
-  function registrationGuideFor(p) {
-    var api = operatorsApi();
-    var name = unknownProvider(p) ? "Other" : (p.operator === "Other" ? (p.operatorOther || "Other") : p.operator);
-    if (api.registrationGuide) return api.registrationGuide(p.operator === "Don Quijote/PPIH" ? "Don Quijote/PPIH" : name);
-    return null;
-  }
-
-  function registrationDeadlineText(p) {
-    var api = operatorsApi();
-    var guide = registrationGuideFor(p);
-    var due = api.registrationDeadline ? api.registrationDeadline(p.date, unknownProvider(p) ? "" : p.operator) : "";
-    if (due) return formatDisplayDate(due);
-    if (guide && guide.deadlineText) return isEn() ? guide.deadlineText.en : guide.deadlineText.zh;
-    return t("reg.checkReceipt");
-  }
-
-  function registrationLinksHtml(p) {
-    var api = operatorsApi();
-    var guide = registrationGuideFor(p);
-    if (!guide || !guide.entryPoints) return "";
-    return guide.entryPoints.map(function (ep) {
-      var label = api.entryLabel ? api.entryLabel(ep.type, isEn()) : ep.type;
-      if (!ep.url) return '<p class="purchase-line"><span class="entry-type" data-entry="' + escapeHtml(ep.type) + '">' + escapeHtml(label) + "</span></p>";
-      return '<p class="purchase-line"><span class="entry-type" data-entry="' + escapeHtml(ep.type) + '">' + escapeHtml(label) +
-        '</span> <a class="reg-official-link" href="' + escapeHtml(ep.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(ep.url) + "</a></p>";
-    }).join("");
-  }
-
   function registrationBlockHtml(p) {
-    var guide = registrationGuideFor(p);
+    var auto = companion.autoLink(p.operator);
     var reg = registrationStatusOf(p);
-    var next = guide ? (isEn() ? guide.nextStep.en : guide.nextStep.zh) : t("reg.checkReceipt");
+    var verified = companion.decision(p).linkState === "confirmed";
+    if(auto && !verified && reg==="registered") reg="unsure";
     return (
       '<section class="purchase-reg-block" data-reg="' + escapeHtml(reg) + '">' +
       "<h3>" + escapeHtml(t("reg.title")) + "</h3>" +
       '<p class="purchase-reg" data-reg="' + escapeHtml(unknownProvider(p) ? "need_company" : reg) + '">' + escapeHtml(registrationLabel(p)) + "</p>" +
       '<div class="reg-status-row" role="group" aria-label="' + escapeHtml(t("reg.title")) + '">' +
-      '<button type="button" class="btn-chip' + (reg === "not_registered" ? " is-on" : "") + '" data-reg-set="not_registered">' + escapeHtml(t("reg.notRegistered")) + "</button>" +
-      '<button type="button" class="btn-chip' + (reg === "registered" ? " is-on" : "") + '" data-reg-set="registered">' + escapeHtml(t("reg.registered")) + "</button>" +
+      '<button type="button" class="btn-chip' + (reg === "not_registered" ? " is-on" : "") + '" data-reg-set="not_registered">' + escapeHtml(auto?(isEn()?"Not checked":"未核對"):t("reg.notRegistered")) + "</button>" +
+      '<button type="button" class="btn-chip' + (reg === "registered" ? " is-on" : "") + '" data-reg-set="registered">' + escapeHtml(auto?(isEn()?"Listed in account":"帳戶已列出"):t("reg.registered")) + "</button>" +
       '<button type="button" class="btn-chip' + (reg === "unsure" ? " is-on" : "") + '" data-reg-set="unsure">' + escapeHtml(t("reg.unsure")) + "</button>" +
       "</div>" +
-      '<p class="purchase-line">' + escapeHtml(t("reg.deadline")) + " · " + escapeHtml(registrationDeadlineText(p)) + "</p>" +
-      '<p class="purchase-line">' + escapeHtml(next) + "</p>" +
-      registrationLinksHtml(p) +
+      (p.status==="refund_received" ? "" : companion.workflowInfo(p)) +
       "</section>"
     );
   }
 
-  function applyRegistrationStatus(id, nextStatus) {
+  function applyRegistrationStatus(id, nextStatus, confirmed) {
     if (nextStatus !== "not_registered" && nextStatus !== "registered" && nextStatus !== "unsure") return;
     var p = findPurchase(id);
     if (!p) return;
     var next = cloneStore(state.store);
+    var receiptKey = "jtf:receipt:" + id;
+    var meta = {...next.checks[receiptKey]};
+    if(p.status==="customs_done") meta.pending=nextStatus!=="registered";
+    if(companion.autoLink(p.operator)) {
+      meta.v2Workflow={...meta.v2Workflow,operator:p.operator,
+        linkState:confirmed && nextStatus==="registered" ? "confirmed" : "unverified"};
+    }
+    next.checks[receiptKey]=meta;
     next.purchases = next.purchases.map(function (row) {
       if (row.id !== id) return row;
       var copy = {};
@@ -2340,7 +2322,7 @@
       openRecoveryModal();
       return;
     }
-    if (!state.store.purchases.length && !state.store.checks["jtf:trips"] && !hasRecoveryResidue()) {
+    if (!state.store.purchases.length && !state.store.checks["jtf:trips"] && !state.store.checks["jtf:operator-profiles"] && !state.store.checks["jtf:passport-events"] && !hasRecoveryResidue()) {
       global.alert(t("clear.empty"));
       return;
     }
@@ -2447,7 +2429,7 @@
   function onPurchaseDetailClick(ev) {
     var regBtn = ev.target.closest("button[data-reg-set]");
     if (regBtn && purchaseDetailId) {
-      applyRegistrationStatus(purchaseDetailId, regBtn.getAttribute("data-reg-set"));
+      applyRegistrationStatus(purchaseDetailId, regBtn.getAttribute("data-reg-set"), true);
       return;
     }
     var btn = ev.target.closest("button[data-action]");
@@ -2462,6 +2444,8 @@
 
   function onKeydown(ev) {
     if (ev.key === "Escape") {
+      if ($("wf-accounts")?.open) return;
+      if (!$("reg-guide-root").hidden) { $("reg-guide-later").click(); return; }
       var detailRoot = $("purchase-detail-root");
       if (detailRoot && !detailRoot.hidden) {
         closePurchaseDetails();
@@ -2515,7 +2499,9 @@
     var i, p, meta, nets, supported, atAirport, msg;
     for (i = 0; i < list.length; i++) {
       p = list[i];
-      if (needsRegistration(p)) {
+      if (companion.autoLink(p.operator) && p.status!=="refund_received" && companion.decision(p).linkState!=="confirmed") {
+        items.push({id:"unreg:"+p.id,title:p.shop+" · "+registrationLabel(p),body:operatorDisplay(p)+" · "+formatDisplayDate(p.date)});
+      } else if (needsRegistration(p) && p.status!=="refund_received") {
         items.push({
           id: "unreg:" + p.id,
           title: t("checklist.unreg", { shop: p.shop }),
